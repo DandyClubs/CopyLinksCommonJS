@@ -216,6 +216,16 @@ function createGroupsFromArea(area, siteRule = {}) {
 
         const separatorPoint = siteRule.separatorSelector || [];
         const breakPoint = siteRule.breakPoint || [];
+        const isSeparator = (el) => Boolean(
+            el &&
+            el.classList &&
+            separatorPoint.some((className) => el.classList.contains(className))
+        );
+        const lastSeparatorIndex = childrenNodes.reduce(
+            (lastIndex, el, index) => isSeparator(el) ? index : lastIndex,
+            -1
+        );
+        const firstSeparatorIndex = childrenNodes.findIndex(isSeparator);
 
         // 검사 대상 텍스트/HTML을 받아 breakPoint 매칭 여부를 확인하는 헬퍼 함수
         const checkMatch = (pattern, text, html) => {
@@ -227,25 +237,25 @@ function createGroupsFromArea(area, siteRule = {}) {
             return text.includes(pattern) || html.includes(pattern);
         };
 
-        for (const el of childrenNodes) {
+        for (const [index, el] of childrenNodes.entries()) {
+            if (firstSeparatorIndex >= 0 && index < firstSeparatorIndex) {
+                continue;
+            }
+
             const textContent = el?.textContent || '';
             const htmlContent = el?.outerHTML || el?.innerHTML || textContent;
-
-            // 구분자(separatorPoint) 검사
-            const isSeparator = Boolean(
-                el &&
-                el.classList &&
-                separatorPoint.some((className) => el.classList.contains(className))
-            );
 
             // 중단점(breakPoint) 검사 - 텍스트 및 소스코드 둘 다 적용
             const isBreakPoint = breakPoint.some(pattern => checkMatch(pattern, textContent, htmlContent));
 
             if (isBreakPoint) {
-                break; // 중단점 발견 시 루프 종료
+                if (index > lastSeparatorIndex) {
+                    break;
+                }
+                continue;
             }
 
-            if (isSeparator && currentGroup.childNodes.length > 0) {
+            if (isSeparator(el) && currentGroup.childNodes.length > 0) {
                 groups.push(currentGroup);
                 currentGroup = document.createElement('div');
             }
@@ -253,16 +263,8 @@ function createGroupsFromArea(area, siteRule = {}) {
             currentGroup.appendChild(el.cloneNode(true));
         }
 
-        // 루프가 정상 종료된 경우 마지막 그룹 추가 전 breakPoint 재검증
         if (currentGroup.childNodes.length > 0) {
-            const lastText = currentGroup.textContent;
-            const lastHtml = currentGroup.innerHTML;
-
-            const hasBreakPoint = breakPoint.some(pattern => checkMatch(pattern, lastText, lastHtml));
-
-            if (!hasBreakPoint) {
-                groups.push(currentGroup);
-            }
+            groups.push(currentGroup);
         }
 
         resolve(groups);
