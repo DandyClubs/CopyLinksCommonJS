@@ -182,7 +182,7 @@ function extractMetaInfo(div, siteRule = {}) {
                             title: getTitle || '',
                             date: dateMatch?.[1] || null,
                             password: password,
-                            coverImage: siteRule.coverImage,                            
+                            coverImage: siteRule.coverImage,
                             links: resolutionGroups[res],
                             priorityResolution: res,
 
@@ -214,7 +214,7 @@ function createGroupsFromArea(area, siteRule = {}) {
         const groups = [];
         let currentGroup = document.createElement('div');
 
-        const separatorText = siteRule.separatorText || [];
+        const separatorPoint = siteRule.separatorSelector || [];
         const breakPoint = siteRule.breakPoint || [];
 
         // 검사 대상 텍스트/HTML을 받아 breakPoint 매칭 여부를 확인하는 헬퍼 함수
@@ -231,8 +231,12 @@ function createGroupsFromArea(area, siteRule = {}) {
             const textContent = el?.textContent || '';
             const htmlContent = el?.outerHTML || el?.innerHTML || textContent;
 
-            // 구분자(separatorText) 검사
-            const isSeparator = separatorText.some(pattern => checkMatch(pattern, textContent, htmlContent));
+            // 구분자(separatorPoint) 검사
+            const isSeparator = Boolean(
+                el &&
+                el.classList &&
+                separatorSelector.some((className) => el.classList.contains(className))
+            );
 
             // 중단점(breakPoint) 검사 - 텍스트 및 소스코드 둘 다 적용
             const isBreakPoint = breakPoint.some(pattern => checkMatch(pattern, textContent, htmlContent));
