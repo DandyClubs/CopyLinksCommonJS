@@ -527,7 +527,7 @@ function collectImageData(items) {
     }).filter(Boolean);
 }
 
-function buildAverageHeights(data, threshold = 15) {
+function buildAverageHeights(data, threshold = 20) {
     const parsedSizes = [...data];
     parsedSizes.sort((a, b) => a.height - b.height);
 
@@ -583,7 +583,7 @@ function optimizeSingleLayout(container, columnCount = 3, maxHeight = 600, minWi
         collectImageData(items);
 
     const heightProfile =
-        buildAverageHeights(imageData, 15);
+        buildAverageHeights(imageData, 20);
 
     const heightMap =
         new Map(heightProfile.map(d => [d.originalHeight, d.averageHeight]));
