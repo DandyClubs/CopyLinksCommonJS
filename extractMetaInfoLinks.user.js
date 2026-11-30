@@ -235,7 +235,7 @@ function createGroupsFromArea(area, siteRule = {}) {
             const isSeparator = Boolean(
                 el &&
                 el.classList &&
-                separatorSelector.some((className) => el.classList.contains(className))
+                separatorPoint.some((className) => el.classList.contains(className))
             );
 
             // 중단점(breakPoint) 검사 - 텍스트 및 소스코드 둘 다 적용
