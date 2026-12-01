@@ -581,6 +581,7 @@ function optimizeSingleLayout(container, columnCount = 3, maxHeight = 600, minWi
         collectImageData(Array.from(container.querySelectorAll('.image-masonry-item')));
 
     if (!imageData.length) {
+        console.log('No valid images found for masonry layout.', container);
         container.style.display = 'none';
         return;
     }
