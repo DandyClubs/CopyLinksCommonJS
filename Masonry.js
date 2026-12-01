@@ -580,7 +580,10 @@ function optimizeSingleLayout(container, columnCount = 3, maxHeight = 600, minWi
     const imageData =
         collectImageData(Array.from(container.querySelectorAll('.image-masonry-item')));
 
-    if (!imageData.length) return;
+    if (!imageData.length) {
+        container.style.display = 'none';
+        return;
+    }
 
     const items =
         imageData.map(data => data.element);
