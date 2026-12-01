@@ -323,7 +323,7 @@ function updateMasonryImageStatus(wrapper) {
     const items = [...wrapper.querySelectorAll('.image-masonry-item')];
     const failedCount = items.filter(item => {
         const width = Number.parseFloat(item.style.width);
-        return !Number.isFinite(width) || width <= 0;
+        return !Number.isFinite(width) || width === 0;
     }).length;
     const displayedCount = items.length - failedCount;
 
@@ -523,6 +523,7 @@ function collectImageData(items) {
             width: img.naturalWidth,
             height: img.naturalHeight
         };
+
     }).filter(data =>
         data &&
         !(data.width <= 1 && data.height <= 1)
@@ -576,13 +577,13 @@ function buildAverageHeights(data, threshold = 20) {
 
 function optimizeSingleLayout(container, columnCount = 3, maxHeight = 600, minWidth = 140) {
 
-    const items =
-        Array.from(container.querySelectorAll('.image-masonry-item'));
-
-    if (!items.length) return;
-
     const imageData =
-        collectImageData(items);
+        collectImageData(Array.from(container.querySelectorAll('.image-masonry-item')));
+
+    if (!imageData.length) return;
+
+    const items =
+        imageData.map(data => data.element);
 
     const heightProfile =
         buildAverageHeights(imageData, 20);
