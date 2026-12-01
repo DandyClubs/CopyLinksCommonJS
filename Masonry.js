@@ -323,7 +323,7 @@ function updateMasonryImageStatus(wrapper) {
     const items = [...wrapper.querySelectorAll('.image-masonry-item')];
     const failedCount = items.filter(item => {
         const width = Number.parseFloat(item.style.width);
-        return !Number.isFinite(width) || width === 0;
+        return !Number.isFinite(width) || width <= 0;
     }).length;
     const displayedCount = items.length - failedCount;
 
