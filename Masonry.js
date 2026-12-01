@@ -523,8 +523,10 @@ function collectImageData(items) {
             width: img.naturalWidth,
             height: img.naturalHeight
         };
-
-    }).filter(Boolean);
+    }).filter(data =>
+        data &&
+        !(data.width <= 1 && data.height <= 1)
+    );
 }
 
 function buildAverageHeights(data, threshold = 20) {
