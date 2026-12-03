@@ -1032,6 +1032,15 @@ const DB_PREFIX_RULES = {
     "MTMD": ["FANZA_DIGITAL", "h_1711"],
     "LOVE": ["FANZA_DIGITAL", "h_491"],
     "KWP": ["FANZA_DIGITAL", "h_1339"],
+    "SAVK": ["FANZA_DIGITAL",""],
+    "KING": ["FANZA_DIGITAL","1"],
+    "MONE": ["FANZA_DIGITAL","h_1133"],
+    "MRK": ["FANZA_DIGITAL","h_1711"],
+    "SHIC": ["FANZA_DIGITAL","h_839"],
+    "GVG": ["FANZA_DIGITAL","13"],
+    "OKP": ["FANZA_DIGITAL","1"],
+    "13ID": ["FANZA_DIGITAL","h_113"],
+    "DHT": ["FANZA_DIGITAL","59"],
 };
 
 
