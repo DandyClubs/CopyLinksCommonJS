@@ -296,7 +296,7 @@ async function smartImageLoader(wrapper, loaderEl) {
     );
 
     await Promise.allSettled(workers);
-    
+
     // 이 래퍼 전용 옵저버만 안전하게 해제
     wrapperObserver.disconnect();
 }
@@ -380,10 +380,7 @@ function createSectionMasonry(container) {
     initialNodes.forEach(node => {
         if (node.nodeType === Node.ELEMENT_NODE && node.tagName !== "IMG" && node.querySelector("img")) {
             const splitNodes = splitNodeWithImages(node);
-            splitNodes.forEach(sNode => {
-                container.insertBefore(sNode, node); // 쪼개진 노드들을 제자리에 삽입
-            });
-            node.remove(); // 기존의 통짜 strong 태그 제거
+            node.replaceWith(...splitNodes);
         }
     });
 
@@ -809,7 +806,7 @@ function optimizeSingleLayout(container, columnCount = 3, maxHeight = 600, minWi
 
                 if (finalW > 0 && finalW < normalizedMinWidth) {
                     finalW = normalizedMinWidth;
-                }else if (finalW > maxWidth) {
+                } else if (finalW > maxWidth) {
                     finalW = Math.max(normalizedMinWidth, maxWidth);
                 }
 
