@@ -970,20 +970,13 @@ function optimizeSingleLayout(container, columnCount = 3, maxHeight = 600, minWi
     });
 
     calculatedHeightGroups.forEach(group => {
-        const frequencyMap = new Map();
-        group.forEach(item => {
-            frequencyMap.set(item.h, (frequencyMap.get(item.h) || 0) + 1);
-        });
-
-        let targetHeight = group[0].h;
-        let maxCount = 0;
-
-        frequencyMap.forEach((count, height) => {
-            if (count > maxCount) {
-                maxCount = count;
-                targetHeight = height;
-            }
-        });
+        const uniqueHeights =
+            [...new Set(group.map(item => item.h))];
+        const targetHeight =
+            Math.round(
+                uniqueHeights.reduce((sum, height) => sum + height, 0) /
+                uniqueHeights.length
+            );
 
         group.forEach(item => {
             const limitedSize =
