@@ -936,11 +936,67 @@ function optimizeSingleLayout(container, columnCount = 3, maxHeight = 600, minWi
                 allCalculatedItems.push({
                     element: res.item.element,
                     w: finalW,
-                    h: finalH
+                    h: finalH,
+                    ratio: res.item.ratio
                 });
             });
         });
     }
+
+    // ---------------------------------------------------
+    // 전체 계산 결과 높이 평탄화
+    // ---------------------------------------------------
+
+    const normalizeThreshold = 15;
+    const sortedCalculatedItems =
+        [...allCalculatedItems].sort((a, b) => a.h - b.h);
+    const calculatedHeightGroups = [];
+
+    sortedCalculatedItems.forEach(item => {
+        const group =
+            calculatedHeightGroups[calculatedHeightGroups.length - 1];
+
+        if (group) {
+            const averageHeight =
+                group.reduce((sum, current) => sum + current.h, 0) / group.length;
+
+            if (Math.abs(item.h - averageHeight) <= normalizeThreshold) {
+                group.push(item);
+                return;
+            }
+        }
+
+        calculatedHeightGroups.push([item]);
+    });
+
+    calculatedHeightGroups.forEach(group => {
+        const frequencyMap = new Map();
+        group.forEach(item => {
+            frequencyMap.set(item.h, (frequencyMap.get(item.h) || 0) + 1);
+        });
+
+        let targetHeight = group[0].h;
+        let maxCount = 0;
+
+        frequencyMap.forEach((count, height) => {
+            if (count > maxCount) {
+                maxCount = count;
+                targetHeight = height;
+            }
+        });
+
+        group.forEach(item => {
+            const limitedSize =
+                applyHeightLimit(
+                    Math.round(targetHeight * item.ratio),
+                    targetHeight,
+                    item.ratio
+                );
+
+            item.w = Math.round(limitedSize.width / 2) * 2;
+            item.h = Math.round(limitedSize.height / 2) * 2;
+        });
+    });
 
     // ---------------------------------------------------
     // Skyline 배치
