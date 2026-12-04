@@ -528,6 +528,7 @@ function collectImageData(items) {
 }
 
 function buildAverageHeights(data, threshold = 20) {
+    console.log('Building average heights with threshold:', data, threshold);
     const parsedSizes = [...data];
     parsedSizes.sort((a, b) => a.height - b.height);
 
@@ -948,47 +949,32 @@ function optimizeSingleLayout(container, columnCount = 3, maxHeight = 600, minWi
     // ---------------------------------------------------
 
     const normalizeThreshold = 15;
-    const sortedCalculatedItems =
-        [...allCalculatedItems].sort((a, b) => a.h - b.h);
-    const calculatedHeightGroups = [];
+    const calculatedHeightProfile =
+        buildAverageHeights(
+            allCalculatedItems.map(item => ({ height: item.h })),
+            normalizeThreshold
+        );
+    const calculatedHeightMap =
+        new Map(
+            calculatedHeightProfile.map(data => [
+                data.originalHeight,
+                data.averageHeight
+            ])
+        );
 
-    sortedCalculatedItems.forEach(item => {
-        const group =
-            calculatedHeightGroups[calculatedHeightGroups.length - 1];
-
-        if (group) {
-            const averageHeight =
-                group.reduce((sum, current) => sum + current.h, 0) / group.length;
-
-            if (Math.abs(item.h - averageHeight) <= normalizeThreshold) {
-                group.push(item);
-                return;
-            }
-        }
-
-        calculatedHeightGroups.push([item]);
-    });
-
-    calculatedHeightGroups.forEach(group => {
-        const uniqueHeights =
-            [...new Set(group.map(item => item.h))];
+    allCalculatedItems.forEach(item => {
         const targetHeight =
-            Math.round(
-                uniqueHeights.reduce((sum, height) => sum + height, 0) /
-                uniqueHeights.length
+            calculatedHeightMap.get(item.h);
+
+        const limitedSize =
+            applyHeightLimit(
+                Math.round(targetHeight * item.ratio),
+                targetHeight,
+                item.ratio
             );
 
-        group.forEach(item => {
-            const limitedSize =
-                applyHeightLimit(
-                    Math.round(targetHeight * item.ratio),
-                    targetHeight,
-                    item.ratio
-                );
-
-            item.w = Math.round(limitedSize.width / 2) * 2;
-            item.h = Math.round(limitedSize.height / 2) * 2;
-        });
+        item.w = Math.round(limitedSize.width / 2) * 2;
+        item.h = Math.round(limitedSize.height / 2) * 2;
     });
 
     // ---------------------------------------------------
