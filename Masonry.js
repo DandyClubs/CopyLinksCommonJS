@@ -21,6 +21,7 @@ class SkylineLayout {
         let finalX = 0;
         let finalW = item.w;
         let finalH = item.h;
+        let cropHorizontally = false;
 
         // 1. 최적의 위치 찾기 (가장 낮은 Y를 가진 구간 탐색)
         for (let i = 0; i < this.skyline.length; i++) {
@@ -45,6 +46,7 @@ class SkylineLayout {
                         bestY = currentMaxY;
                         finalX = seg.x + effectiveGap;
                         finalW = item.w; // 원래 너비 유지
+                        cropHorizontally = false;
                         targetIdx = i;
                     }
                     break;
@@ -58,6 +60,7 @@ class SkylineLayout {
                         bestY = currentMaxY;
                         finalX = seg.x + effectiveGap;
                         finalW = Math.floor(realAvailableW / 2) * 2; // 높이는 유지하고 이미지 좌우를 크롭
+                        cropHorizontally = true;
                         targetIdx = i;
                     }
                     break;
@@ -79,6 +82,14 @@ class SkylineLayout {
             item.element.style.height = `${finalH}px`;
             item.element.style.left = `${finalX}px`;
             item.element.style.top = `${bestY}px`;
+            item.element.style.overflow = cropHorizontally ? 'hidden' : '';
+
+            const image = item.element.querySelector('img');
+            if (image) {
+                image.style.width = cropHorizontally ? '100%' : '';
+                image.style.height = cropHorizontally ? '100%' : '';
+                image.style.objectFit = cropHorizontally ? 'cover' : '';
+            }
 
             // 스카이라인 상태 갱신
             this.updateSkyline(finalX, bestY, finalW, finalH);
@@ -403,13 +414,7 @@ function createSectionMasonry(container) {
         currentImageGroup.forEach(img => {
             const item = document.createElement("div");
             item.className = "image-masonry-item";
-            item.style.overflow = "hidden";
             const cleanImg = document.createElement("img");
-            Object.assign(cleanImg.style, {
-                width: "100%",
-                height: "100%",
-                objectFit: "cover"
-            });
 
             /*
             const realSrc = img.getAttribute("ess-data") || img.getAttribute("data-src") || img.src;
