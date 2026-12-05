@@ -573,7 +573,7 @@ function buildAverageHeights(data, threshold = 20) {
         // 2. 해당 그룹에 속한 모든 아이템에 평균값을 미리 할당
         group.forEach(item => {
             finalMapping.push({
-                originalHeight: item.height,
+                height: item.height,
                 averageHeight: averageHeight
             });
         });
@@ -994,7 +994,7 @@ function optimizeSingleLayout(container, columnCount = 3, maxHeight = 600, minWi
         new SkylineLayout(containerWidth, gap, 0.95, 30, normalizedMinWidth);
 
     allCalculatedItems.forEach(data => {
-
+console.log('Placing item:', data.element, 'with size:', data.w, 'x', data.h);
         layout.placeItem(data);
 
     });
