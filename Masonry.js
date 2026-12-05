@@ -303,7 +303,6 @@ function updateMasonryImageStatus(wrapper) {
     const status = document.createElement('div');
     status.className = 'image-masonry-status';
     Object.assign(status.style, {
-
         position: 'absolute',
         top: '1px',
         left: '1px',
@@ -417,9 +416,6 @@ function createSectionMasonry(container) {
             */
             cleanImg.src = img.src;
 
-            if (img.naturalWidth) {
-                item.style.aspectRatio = `${img.naturalWidth} / ${img.naturalHeight}`;
-            }
             item.appendChild(cleanImg);
             wrapper.appendChild(item);
         });
@@ -1008,7 +1004,9 @@ function optimizeSingleLayout(container, columnCount = 3, maxHeight = 600, minWi
 }
 
 function getAspectRatio(item, img) {
-    if (img && img.naturalWidth) return img.naturalWidth / img.naturalHeight;
+    item.style.aspectRatio = `${img.naturalWidth} / ${img.naturalHeight}`;
     const styleRatio = item.style.aspectRatio.split('/');
-    return styleRatio.length === 2 ? parseFloat(styleRatio[0]) / parseFloat(styleRatio[1]) : 1;
+    const ratio = styleRatio.length === 2 ? parseFloat(styleRatio[0]) / parseFloat(styleRatio[1]) : 1;
+    item.style.aspectRatio = `${ratio}`;
+    return img.naturalWidth / img.naturalHeight;
 }
