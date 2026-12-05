@@ -595,7 +595,7 @@ function optimizeSingleLayout(container, columnCount = 3, maxHeight = 600, minWi
         buildAverageHeights(imageData, 20);
 
     const heightMap =
-        new Map(heightProfile.map(d => [d.originalHeight, d.averageHeight]));
+        new Map(heightProfile.map(d => [d.height, d.averageHeight]));
 
     const gap = 4;
 
