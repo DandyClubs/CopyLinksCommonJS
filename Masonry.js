@@ -21,7 +21,6 @@ class SkylineLayout {
         let finalX = 0;
         let finalW = item.w;
         let finalH = item.h;
-        const ratio = finalW / finalH;
 
         // 1. 최적의 위치 찾기 (가장 낮은 Y를 가진 구간 탐색)
         for (let i = 0; i < this.skyline.length; i++) {
@@ -58,8 +57,7 @@ class SkylineLayout {
                     if (currentMaxY < bestY) {
                         bestY = currentMaxY;
                         finalX = seg.x + effectiveGap;
-                        finalW = realAvailableW; // 남은 공간에 맞춰 축소
-                        finalH = Math.round(finalW / ratio);
+                        finalW = Math.floor(realAvailableW / 2) * 2; // 높이는 유지하고 이미지 좌우를 크롭
                         targetIdx = i;
                     }
                     break;
@@ -405,7 +403,13 @@ function createSectionMasonry(container) {
         currentImageGroup.forEach(img => {
             const item = document.createElement("div");
             item.className = "image-masonry-item";
+            item.style.overflow = "hidden";
             const cleanImg = document.createElement("img");
+            Object.assign(cleanImg.style, {
+                width: "100%",
+                height: "100%",
+                objectFit: "cover"
+            });
 
             /*
             const realSrc = img.getAttribute("ess-data") || img.getAttribute("data-src") || img.src;
@@ -957,7 +961,7 @@ function optimizeSingleLayout(container, columnCount = 3, maxHeight = 600, minWi
     const calculatedHeightMap =
         new Map(
             calculatedHeightProfile.map(data => [
-                data.originalHeight,
+                data.height,
                 data.averageHeight
             ])
         );
