@@ -1003,11 +1003,9 @@ function optimizeSingleLayout(container, columnCount = 3, maxHeight = 600, minWi
     updateMasonryImageStatus(container);
 }
 
-function getAspectRatio(item, img) {
+function getAspectRatio(item, img) {    
+    item.setAttribute('Natural', `${img.naturalWidth} / ${img.naturalHeight}`);    
     const ratio = img.naturalWidth / img.naturalHeight;
-    Object.assign(item.style, {
-        '--Natural': `${img.naturalWidth} / ${img.naturalHeight}`,
-        aspectRatio: `${(Math.round(ratio * 100) / 100).toFixed(2)}`,
-    });
+    item.setAttribute('AR', `${(Math.round(ratio * 100) / 100).toFixed(2)}`);    
     return ratio;
 }
