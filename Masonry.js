@@ -1004,8 +1004,8 @@ function optimizeSingleLayout(container, columnCount = 3, maxHeight = 600, minWi
 }
 
 function getAspectRatio(item, img) {    
-    item.setAttribute('Natural', `${img.naturalWidth} / ${img.naturalHeight}`);    
+    item.setAttribute('wh', `${img.naturalWidth} / ${img.naturalHeight}`);    
     const ratio = img.naturalWidth / img.naturalHeight;
-    item.setAttribute('AR', `${(Math.round(ratio * 100) / 100).toFixed(2)}`);    
+    item.setAttribute('ar', `${(Math.round(ratio * 100) / 100).toFixed(2)}`);    
     return ratio;
 }
