@@ -321,7 +321,7 @@ function updateMasonryImageStatus(wrapper, columnCount = 3, maxHeight = 600, min
     const failedImages = items.filter(item => {
         const width = Number.parseFloat(item.style.width);
         return !Number.isFinite(width) || width === 0;
-    }).length;
+    });
     if (failedImages && reCheck) {
         const missingImages = failedImages.filter(item => { item.dataset.loaded === "true" });
         if (missingImages.length) {
