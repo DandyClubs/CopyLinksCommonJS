@@ -153,7 +153,7 @@ class SkylineLayout {
                     if (nextY <= y) break;
                     y = nextY;
                 }
-            }
+            })
         });
 
         return bestPosition;
