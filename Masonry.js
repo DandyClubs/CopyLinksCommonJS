@@ -534,7 +534,7 @@ function collectImageData(items) {
 }
 
 function buildAverageHeights(data, threshold = 20) {
-    console.log('Building average heights with threshold:', data, threshold);
+    //console.log('Building average heights with threshold:', data, threshold);
     const parsedSizes = [...data];
     parsedSizes.sort((a, b) => a.height - b.height);
 
@@ -590,14 +590,53 @@ function optimizeSingleLayout(container, columnCount = 3, maxHeight = 600, minWi
         return;
     }
 
-    const items =
-        imageData.map(data => data.element);
+    const heightSimilarityThreshold = 20;
+    const ratioSimilarityThreshold = 0.075;
 
     const heightProfile =
-        buildAverageHeights(imageData, 20);
+        buildAverageHeights(imageData, heightSimilarityThreshold);
 
     const heightMap =
         new Map(heightProfile.map(d => [d.height, d.averageHeight]));
+
+    const sizeGroups = [];
+    imageData.forEach((data, index) => {
+        const ratio = data.width / data.height;
+        let group = sizeGroups.find(candidate =>
+            Math.abs(data.height - candidate.averageHeight) <= heightSimilarityThreshold &&
+            Math.abs(ratio - candidate.averageRatio) <= ratioSimilarityThreshold
+        );
+
+        if (!group) {
+            group = {
+                averageHeight: data.height,
+                averageRatio: ratio,
+                count: 0,
+                indices: []
+            };
+            sizeGroups.push(group);
+        }
+
+        group.count++;
+        group.averageHeight += (data.height - group.averageHeight) / group.count;
+        group.averageRatio += (ratio - group.averageRatio) / group.count;
+        group.indices.push(index);
+    });
+
+    const frequencyByIndex = new Array(imageData.length);
+    sizeGroups.forEach(group => {
+        group.indices.forEach(index => {
+            frequencyByIndex[index] = group.count;
+        });
+    });
+
+    const items = imageData
+        .map((data, index) => ({ data, index }))
+        .sort((a, b) => {
+            return frequencyByIndex[b.index] - frequencyByIndex[a.index] ||
+                a.index - b.index;
+        })
+        .map(({ data }) => data.element);
 
     const gap = 4;
 
@@ -789,7 +828,7 @@ function optimizeSingleLayout(container, columnCount = 3, maxHeight = 600, minWi
                         Math.abs(s.keyH - item.origH) <= 15 ||
                         Math.abs(s.keyW - item.origW) <= 15
                     ) &&
-                    Math.abs(s.ratio - item.ratio) <= 0.075
+                    Math.abs(s.ratio - item.ratio) <= ratioSimilarityThreshold
                 );
 
             let finalW;
