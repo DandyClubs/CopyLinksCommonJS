@@ -299,7 +299,7 @@ async function smartImageLoader(wrapper, loaderEl) {
     wrapperObserver.disconnect();
 }
 
-function updateMasonryImageStatus(wrapper) {
+function updateMasonryImageStatus(wrapper, columnCount = 3, maxHeight = 600, minWidth = 140) {
     const status = document.createElement('div');
     status.className = 'image-masonry-status';
     Object.assign(status.style, {
@@ -318,14 +318,20 @@ function updateMasonryImageStatus(wrapper) {
     wrapper.style.position = 'relative';
 
     const items = [...wrapper.querySelectorAll('.image-masonry-item')];
-    const failedCount = items.filter(item => {
+    const failedImages = items.filter(item => {
         const width = Number.parseFloat(item.style.width);
         return !Number.isFinite(width) || width === 0;
     }).length;
+    if (failedImages) {
+        const missingImages = failedImages.filter(item => { item.dataset.loaded === "false" });
+        if (missingImages.length) {
+            optimizeSingleLayout(container, columnCount = 3, maxHeight = 600, minWidth = 140)
+        }
+    }
     const displayedCount = items.length - failedCount;
 
     status.textContent =
-        `${displayedCount} / ${failedCount} / ${items.length}`;
+        `${displayedCount} / ${failedImages.length} / ${items.length}`;
 
     wrapper.appendChild(status);
 }
@@ -1000,12 +1006,12 @@ function optimizeSingleLayout(container, columnCount = 3, maxHeight = 600, minWi
     container.style.height =
         `${totalHeight}px`;
 
-    updateMasonryImageStatus(container);
+    updateMasonryImageStatus(container, columnCount = 3, maxHeight = 600, minWidth = 140);
 }
 
-function getAspectRatio(item, img) {    
-    item.setAttribute('wh', `${img.naturalWidth}/${img.naturalHeight}`);    
+function getAspectRatio(item, img) {
+    item.setAttribute('wh', `${img.naturalWidth}/${img.naturalHeight}`);
     const ratio = img.naturalWidth / img.naturalHeight;
-    item.setAttribute('ar', `${(Math.round(ratio * 100) / 100).toFixed(2)}`);    
+    item.setAttribute('ar', `${(Math.round(ratio * 100) / 100).toFixed(2)}`);
     return ratio;
 }
