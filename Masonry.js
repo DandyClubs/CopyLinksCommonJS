@@ -68,7 +68,7 @@ class SkylineLayout {
         }
 
         const gapPosition = this.findBestGap(item);
-        if (gapPosition && gapPosition.y <= bestY) {
+        if (gapPosition && (gapPosition.y <= bestY || gapPosition.isStacked)) {
             bestY = gapPosition.y;
             finalX = gapPosition.x;
             finalW = item.w;
@@ -137,12 +137,20 @@ class SkylineLayout {
                     });
 
                     if (!blockers.length) {
+                        const isStacked = this.placedItems.some(placed =>
+                            placed.x === x &&
+                            Math.abs(placed.w - item.w) <= this.gap &&
+                            y === placed.y + placed.h + this.gap
+                        );
+
                         if (
                             !bestPosition ||
-                            y < bestPosition.y ||
-                            (y === bestPosition.y && x < bestPosition.x)
+                            (isStacked && !bestPosition.isStacked) ||
+                            (isStacked === bestPosition.isStacked &&
+                                (y < bestPosition.y ||
+                                    (y === bestPosition.y && x < bestPosition.x)))
                         ) {
-                            bestPosition = { x, y };
+                            bestPosition = { x, y, isStacked };
                         }
                         break;
                     }
