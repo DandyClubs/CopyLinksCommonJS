@@ -11,6 +11,7 @@ class SkylineLayout {
         this.heightTolerance = heightTolerance;
         this.minWidth = minWidth;
         this.rows = new Map();
+        this.placedItems = [];
         // 초기 상태: x=0부터 전체 너비만큼 빈 공간(y=0)이 있음
         this.skyline = [{ x: 0, y: 0, w: containerWidth }];
     }
@@ -21,6 +22,7 @@ class SkylineLayout {
         let finalX = 0;
         let finalW = item.w;
         let finalH = item.h;
+        let fillingGap = false;
 
         // 1. 최적의 위치 찾기 (가장 낮은 Y를 가진 구간 탐색)
         for (let i = 0; i < this.skyline.length; i++) {
@@ -65,8 +67,17 @@ class SkylineLayout {
             }
         }
 
+        const gapPosition = this.findBestGap(item);
+        if (gapPosition && gapPosition.y <= bestY) {
+            bestY = gapPosition.y;
+            finalX = gapPosition.x;
+            finalW = item.w;
+            targetIdx = 0;
+            fillingGap = true;
+        }
+
         if (targetIdx !== -1) {
-            if (this.finalizeRowsBefore(bestY)) {
+            if (!fillingGap && this.finalizeRowsBefore(bestY)) {
                 return this.placeItem(item);
             }
 
@@ -82,12 +93,70 @@ class SkylineLayout {
 
             // 스카이라인 상태 갱신
             this.updateSkyline(finalX, bestY, finalW, finalH);
+            this.placedItems.push({
+                x: finalX,
+                y: bestY,
+                w: finalW,
+                h: finalH
+            });
             const row = this.rows.get(bestY) || { items: [], finalized: false };
             row.items.push({ x: finalX, w: finalW, h: finalH });
             this.rows.set(bestY, row);
             return { x: finalX, y: bestY, w: finalW };
         }
         return null;
+    }
+
+    findBestGap(item) {
+        const tallItems = this.placedItems.filter(placed => placed.h > item.h);
+        let bestPosition = null;
+
+        tallItems.forEach(anchor => {
+            const xCandidates = [
+                anchor.x - item.w - this.gap,
+                anchor.x + anchor.w + this.gap
+            ];
+            const anchorBottom = anchor.y + anchor.h;
+
+            xCandidates.forEach(x => {
+                if (x < 0 || x + item.w > this.containerWidth) return;
+
+                let y = anchor.y;
+                let attempts = 0;
+
+                while (y + item.h <= anchorBottom && attempts <= this.placedItems.length) {
+                    attempts++;
+                    const blockers = this.placedItems.filter(placed => {
+                        const separatedHorizontally =
+                            x + item.w + this.gap <= placed.x ||
+                            x >= placed.x + placed.w + this.gap;
+                        const separatedVertically =
+                            y + item.h + this.gap <= placed.y ||
+                            y >= placed.y + placed.h + this.gap;
+                        return !separatedHorizontally && !separatedVertically;
+                    });
+
+                    if (!blockers.length) {
+                        if (
+                            !bestPosition ||
+                            y < bestPosition.y ||
+                            (y === bestPosition.y && x < bestPosition.x)
+                        ) {
+                            bestPosition = { x, y };
+                        }
+                        break;
+                    }
+
+                    const nextY = Math.max(
+                        ...blockers.map(placed => placed.y + placed.h + this.gap)
+                    );
+                    if (nextY <= y) break;
+                    y = nextY;
+                }
+            }
+        });
+
+        return bestPosition;
     }
 
     finalizeRowsBefore(y) {
