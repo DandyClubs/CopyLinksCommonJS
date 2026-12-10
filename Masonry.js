@@ -100,7 +100,7 @@ class SkylineLayout {
                 h: finalH
             });
             const row = this.rows.get(bestY) || { items: [], finalized: false };
-            row.items.push({ x: finalX, w: finalW, h: finalH });
+            row.items.push({ x: finalX, w: finalW, h: finalH, fillingGap });
             this.rows.set(bestY, row);
             return { x: finalX, y: bestY, w: finalW };
         }
@@ -172,9 +172,12 @@ class SkylineLayout {
 
         for (const [rowY, row] of this.rows) {
             if (row.finalized || rowY >= y) continue;
-            row.finalized = true;
 
-            const heights = row.items.map(item => item.h);
+            const rowItems = row.items.filter(item => !item.fillingGap);
+            if (!rowItems.length) continue;
+
+            row.finalized = true;
+            const heights = rowItems.map(item => item.h);
             const minHeight = Math.min(...heights);
             const maxHeight = Math.max(...heights);
             if (maxHeight - minHeight > this.heightTolerance) continue;
