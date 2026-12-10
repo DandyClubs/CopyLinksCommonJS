@@ -324,8 +324,8 @@ function updateMasonryImageStatus(wrapper, columnCount = 3, maxHeight = 600, min
     });
     if (failedImages && reCheck) {
         const missingImages = failedImages.filter(item => { item.dataset.loaded === "true" });
-        if (missingImages.length) {
-            return optimizeSingleLayout(container, columnCount = 3, maxHeight = 600, minWidth = 140, reCheck = true)
+        if (missingImages.length) {            
+            return optimizeSingleLayout(wrapper, columnCount = 3, maxHeight = 600, minWidth = 140, reCheck = true)
         }
     }
     const displayedCount = items.length - failedImages.length;
