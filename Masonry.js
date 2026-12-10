@@ -299,7 +299,7 @@ async function smartImageLoader(wrapper, loaderEl) {
     wrapperObserver.disconnect();
 }
 
-function updateMasonryImageStatus(wrapper, columnCount = 3, maxHeight = 600, minWidth = 140) {
+function updateMasonryImageStatus(wrapper, columnCount = 3, maxHeight = 600, minWidth = 140, reCheck = false) {
     const status = document.createElement('div');
     status.className = 'image-masonry-status';
     Object.assign(status.style, {
@@ -322,10 +322,10 @@ function updateMasonryImageStatus(wrapper, columnCount = 3, maxHeight = 600, min
         const width = Number.parseFloat(item.style.width);
         return !Number.isFinite(width) || width === 0;
     }).length;
-    if (failedImages) {
-        const missingImages = failedImages.filter(item => { item.dataset.loaded === "false" });
+    if (failedImages && reCheck) {
+        const missingImages = failedImages.filter(item => { item.dataset.loaded === "true" });
         if (missingImages.length) {
-            optimizeSingleLayout(container, columnCount = 3, maxHeight = 600, minWidth = 140)
+            return optimizeSingleLayout(container, columnCount = 3, maxHeight = 600, minWidth = 140, reCheck = true)
         }
     }
     const displayedCount = items.length - failedCount;
@@ -579,7 +579,7 @@ function buildAverageHeights(data, threshold = 20) {
     return finalMapping;
 }
 
-function optimizeSingleLayout(container, columnCount = 3, maxHeight = 600, minWidth = 140) {
+function optimizeSingleLayout(container, columnCount = 3, maxHeight = 600, minWidth = 140, reCheck = false) {
 
     const imageData =
         collectImageData(Array.from(container.querySelectorAll('.image-masonry-item')));
@@ -1006,7 +1006,7 @@ function optimizeSingleLayout(container, columnCount = 3, maxHeight = 600, minWi
     container.style.height =
         `${totalHeight}px`;
 
-    updateMasonryImageStatus(container, columnCount = 3, maxHeight = 600, minWidth = 140);
+    updateMasonryImageStatus(container, columnCount = 3, maxHeight = 600, minWidth = 140, reCheck = false);
 }
 
 function getAspectRatio(item, img) {
