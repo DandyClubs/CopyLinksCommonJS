@@ -282,7 +282,7 @@ class SkylineLayout {
     }
 }
 
-async function smartImageLoader(wrapper, loaderEl) {
+async function smartImageLoader(wrapper, loaderEl) {    
     const imgs = [...wrapper.querySelectorAll("img")];
     const total = imgs.length;
     if (total === 0) return;
@@ -302,14 +302,10 @@ async function smartImageLoader(wrapper, loaderEl) {
         let completed = false;
         let timeoutId;
         let srcObserver;
-        const hasLazyImage = () => {
-            const lazySrc = img.getAttribute("ess-data") || img.getAttribute("data-src");
-            return Boolean(lazySrc) &&
-                lazySrc !== img.src;
-        };
+
         const handleComplete = (force = false) => {
             if (completed) return;
-            if (!force && hasLazyImage()) return;
+            if (!force) return;
             completed = true;
             clearTimeout(timeoutId);
             img.removeEventListener("load", handleComplete);
@@ -332,7 +328,7 @@ async function smartImageLoader(wrapper, loaderEl) {
         });
         resetTimeout();
 
-        if (img.complete && img.src !== null && !hasLazyImage()) {
+        if (img.complete && img.src !== null) {
             handleComplete();
         }
     })));
@@ -455,12 +451,10 @@ function createSectionMasonry(container) {
                 objectFit: "cover"
             });
 
-            /*
             const realSrc = img.getAttribute("ess-data") || img.getAttribute("data-src") || img.src;
-            if (realSrc) cleanImg.src = realSrc;
-            */
-            cleanImg.src = img.src;
-
+            if (realSrc) {
+                cleanImg.src = realSrc;
+            }
             item.appendChild(cleanImg);
             wrapper.appendChild(item);
         });
@@ -557,6 +551,7 @@ function createSectionMasonry(container) {
 }
 
 function collectImageData(items) {
+    
     return items.map(item => {
         const img = item.querySelector('img');
         if (!img) return null;           
