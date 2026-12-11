@@ -600,7 +600,7 @@ function createSectionMasonry(container) {
 function collectImageData(items) {
     return items.map(item => {
         const img = item.querySelector('img');
-        if (!img) return null;
+        if (!img) return null;        
         return {
             element: item,
             width: img.naturalWidth,
@@ -609,7 +609,7 @@ function collectImageData(items) {
 
     }).filter(data =>
         data &&
-        !(data.width <= 1 && data.height <= 1)
+        (data.width > 1 && data.height > 1)
     );
 }
 
