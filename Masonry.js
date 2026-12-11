@@ -358,9 +358,10 @@ function updateMasonryImageStatus(wrapper, columnCount = 3, maxHeight = 600, min
         return !Number.isFinite(width) || width === 0;
     });
     if (failedImages.length) {
-        const missingImages = failedImages.some(item => item.dataset.loaded === "true" );
+        const missingImages = failedImages.some(item => item.width > 1 );
+        console.log(missingImages);
         if (missingImages) {            
-            return optimizeSingleLayout(wrapper, columnCount = 3, maxHeight = 600, minWidth = 140)
+            return optimizeSingleLayout(wrapper, columnCount, maxHeight, minWidth)
         }
     }
     const displayedCount = items.length - failedImages.length;
@@ -1081,7 +1082,7 @@ function optimizeSingleLayout(container, columnCount = 3, maxHeight = 600, minWi
     container.style.height =
         `${totalHeight}px`;
 
-    updateMasonryImageStatus(container, columnCount = 3, maxHeight = 600, minWidth = 140);
+    updateMasonryImageStatus(container, columnCount, maxHeight, minWidth);
 }
 
 function getAspectRatio(item, img) {
