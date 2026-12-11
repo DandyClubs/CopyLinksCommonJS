@@ -402,7 +402,7 @@ function updateMasonryImageStatus(wrapper, columnCount = 3, maxHeight = 600, min
         const width = Number.parseFloat(item.style.width);
         return !Number.isFinite(width) || width === 0;
     });
-    if (failedImages) {
+    if (failedImages.length) {
         const missingImages = failedImages.some(item => item.dataset.loaded === "true" );
         if (missingImages) {            
             return optimizeSingleLayout(wrapper, columnCount = 3, maxHeight = 600, minWidth = 140)
@@ -600,7 +600,7 @@ function createSectionMasonry(container) {
 function collectImageData(items) {
     return items.map(item => {
         const img = item.querySelector('img');
-        if (!img) return null;        
+        if (!img) return null;           
         return {
             element: item,
             width: img.naturalWidth,
@@ -670,6 +670,8 @@ function optimizeSingleLayout(container, columnCount = 3, maxHeight = 600, minWi
         return;
     }
 
+    console.log(`imageData:`, imageData);
+
     const heightSimilarityThreshold = 20;
     const ratioSimilarityThreshold = 0.08;
 
@@ -681,7 +683,7 @@ function optimizeSingleLayout(container, columnCount = 3, maxHeight = 600, minWi
 
     const sizeGroups = [];
     imageData.forEach((data, index) => {
-        const ratio = data.width / data.height;
+        const ratio = data.width / data.height;        
         let group = sizeGroups.find(candidate =>
             Math.abs(data.height - candidate.averageHeight) <= heightSimilarityThreshold &&
             Math.abs(ratio - candidate.averageRatio) <= ratioSimilarityThreshold
