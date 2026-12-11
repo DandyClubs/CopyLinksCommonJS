@@ -671,7 +671,7 @@ function optimizeSingleLayout(container, columnCount = 3, maxHeight = 600, minWi
     }
 
     const heightSimilarityThreshold = 20;
-    const ratioSimilarityThreshold = 0.1;
+    const ratioSimilarityThreshold = 0.08;
 
     const heightProfile =
         buildAverageHeights(imageData, heightSimilarityThreshold);
