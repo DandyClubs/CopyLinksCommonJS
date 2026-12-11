@@ -616,8 +616,15 @@ function buildAverageHeights(data, threshold = 20) {
 
 function optimizeSingleLayout(container, columnCount = 3, maxHeight = 600, minWidth = 140, reCheck = false) {
 
+    const allItems =
+        Array.from(container.querySelectorAll('.image-masonry-item'));
     const imageData =
-        collectImageData(Array.from(container.querySelectorAll('.image-masonry-item')));
+        collectImageData(allItems);
+    const validItems = new Set(imageData.map(data => data.element));
+
+    allItems.forEach(item => {
+        item.style.display = validItems.has(item) ? '' : 'none';
+    });
 
     if (!imageData.length) {
         console.log('No valid images found for masonry layout.', container);
