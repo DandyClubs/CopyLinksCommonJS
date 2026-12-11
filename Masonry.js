@@ -285,7 +285,7 @@ class SkylineLayout {
 async function smartImageLoader(wrapper, loaderEl) {
     const imgs = [...wrapper.querySelectorAll("img")];
     const total = imgs.length;
-    if (!total) return;
+    if (total === 0) return;
 
     const circle = loaderEl?.querySelector(".progress-circle");
     let loadedCount = 0;
@@ -298,85 +298,44 @@ async function smartImageLoader(wrapper, loaderEl) {
         }
     };
 
-    const countedImages = new Set();
-    const imageWaiters = new Map();
-    const isImageHandled = img =>
-        img.dataset.loaded === "true" || img.dataset.loaded === "false";
-
-    const checkAndHandleImage = (img) => {
-        if (countedImages.has(img)) return;
-
-        if (isImageHandled(img)) {
-            countedImages.add(img);
+    await Promise.allSettled(imgs.map(img => new Promise(resolve => {
+        let completed = false;
+        let timeoutId;
+        let srcObserver;
+        const hasLazyImage = () => {
+            const lazySrc = img.getAttribute("ess-data") || img.getAttribute("data-src");
+            return Boolean(lazySrc) &&
+                lazySrc !== img.src;
+        };
+        const handleComplete = (force = false) => {
+            if (completed) return;
+            if (!force && hasLazyImage()) return;
+            completed = true;
+            clearTimeout(timeoutId);
+            img.removeEventListener("load", handleComplete);
+            img.removeEventListener("error", handleComplete);
+            srcObserver.disconnect();
             updateProgress();
-        }
-    };
+            resolve();
+        };
+        const resetTimeout = () => {
+            clearTimeout(timeoutId);
+            timeoutId = setTimeout(() => handleComplete(true), 120000);
+        };
 
-    // 초기 상태 검사
-    imgs.forEach(img => checkAndHandleImage(img));
-
-    // 래퍼별 독립된 MutationObserver 생성 (변수명 명확화)
-    const wrapperObserver = new MutationObserver((mutations) => {
-        mutations.forEach((mutation) => {
-            if (
-                mutation.type === "attributes" &&
-                mutation.attributeName === "data-loaded"
-            ) {
-                const img = mutation.target;
-                checkAndHandleImage(img);
-                if (isImageHandled(img)) {
-                    imageWaiters.get(img)?.();
-                    imageWaiters.delete(img);
-                }
-            }
-        });
-    });
-
-    // 현재 wrapper 내부의 이미지들만 감지
-    imgs.forEach(img => {
-        wrapperObserver.observe(img, {
+        img.addEventListener("load", handleComplete);
+        img.addEventListener("error", handleComplete);
+        srcObserver = new MutationObserver(resetTimeout);
+        srcObserver.observe(img, {
             attributes: true,
-            attributeFilter: ["data-loaded"]
+            attributeFilter: ["src"]
         });
-    });
+        resetTimeout();
 
-    const queuesByDomain = new Map();
-    imgs.forEach(img => {
-        const url = new URL(img.currentSrc || img.src, document.baseURI);
-        const domain = url.hostname || url.protocol;
-        if (!queuesByDomain.has(domain)) {
-            queuesByDomain.set(domain, []);
+        if (img.complete && img.src !== null && !hasLazyImage()) {
+            handleComplete();
         }
-        queuesByDomain.get(domain).push(img);
-    });
-
-    const concurrencyLimit = 4;
-
-    const worker = async (queue) => {
-        while (queue.length > 0) {
-            const img = queue.shift();
-            if (img) {
-                await new Promise(resolve => {
-                    if (isImageHandled(img)) {
-                        resolve();
-                    } else {
-                        imageWaiters.set(img, resolve);
-                    }
-                });
-            }
-        }
-    };
-
-    const workers = [...queuesByDomain.values()].flatMap(queue =>
-        Array(Math.min(concurrencyLimit, queue.length))
-            .fill(null)
-            .map(() => worker(queue))
-    );
-
-    await Promise.allSettled(workers);
-
-    // 이 래퍼 전용 옵저버만 안전하게 해제
-    wrapperObserver.disconnect();
+    })));
 }
 
 function updateMasonryImageStatus(wrapper, columnCount = 3, maxHeight = 600, minWidth = 140) {
