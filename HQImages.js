@@ -1041,6 +1041,13 @@ const DB_PREFIX_RULES = {
     "OKP": ["FANZA_DIGITAL","1"],
     "13ID": ["FANZA_DIGITAL","h_113"],
     "DHT": ["FANZA_DIGITAL","59"],
+    "WUMI": ["FANZA_DIGITAL",""],
+    "ERGZ": ["FANZA_DIGITAL","h_1472"],
+    "DGCESD": ["FANZA_DIGITAL",""],
+    "FBOS": ["FANZA_DIGITAL",""],
+    "GML": ["FANZA_DIGITAL",""],
+    "GMBM": ["FANZA_DIGITAL","h_1133"],
+    "GOGO": ["FANZA_DIGITAL","h_1133"],
 };
 
 
