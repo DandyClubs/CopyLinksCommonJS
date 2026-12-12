@@ -301,7 +301,7 @@ async function smartImageLoader(wrapper, loaderEl) {
     await Promise.allSettled(imgs.map(img => new Promise(resolve => {
         let completed = false;
         let timeoutId;
-        let srcObserver;
+        let srcObserver;        
 
         const handleComplete = (force = false) => {
             if (completed) return;
@@ -314,6 +314,7 @@ async function smartImageLoader(wrapper, loaderEl) {
             updateProgress();
             resolve();
         };
+
         const resetTimeout = () => {
             clearTimeout(timeoutId);
             timeoutId = setTimeout(() => handleComplete(true), 120000);
@@ -328,7 +329,7 @@ async function smartImageLoader(wrapper, loaderEl) {
         });
         resetTimeout();
 
-        if (img.complete && img.src !== null) {
+        if (img.complete && img.src !== null && img.naturalWidth > 1) {
             handleComplete();
         }
     })));
@@ -555,7 +556,7 @@ function collectImageData(items) {
     
     return items.map(item => {
         const img = item.querySelector('img');
-        if (!img) return null;           
+        if (!img) return null;                   
         return {
             element: item,
             width: img.naturalWidth,
@@ -620,6 +621,7 @@ function optimizeSingleLayout(container, columnCount = 3, maxHeight = 600, minWi
         Array.from(container.querySelectorAll('.image-masonry-item'));
     const imageData =
         collectImageData(allItems);
+
     const validItems = new Set(imageData.map(data => data.element));
 
     allItems.forEach(item => {
