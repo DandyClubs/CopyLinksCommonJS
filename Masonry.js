@@ -632,13 +632,14 @@ function optimizeSingleLayout(container, columnCount = 3, maxHeight = 600, minWi
         item.style.display = validItems.has(item) ? '' : 'none';
     });
 
+    console.log(`imageData:`, imageData);
+
     if (!imageData.length) {
         console.log('No valid images found for masonry layout.', container);
         container.style.display = 'none';
         return;
     }
-
-    console.log(`imageData:`, imageData);
+    
 
     const heightSimilarityThreshold = 20;
     const ratioSimilarityThreshold = 0.08;
