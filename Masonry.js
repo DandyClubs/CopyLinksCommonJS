@@ -309,7 +309,7 @@ async function smartImageLoader(wrapper, loaderEl) {
             completed = true;
             clearTimeout(timeoutId);
             img.removeEventListener("load", handleComplete);
-            img.removeEventListener("error", handleComplete);
+            img.removeEventListener("error", resetTimeout);
             srcObserver.disconnect();
             updateProgress();
             resolve();
@@ -324,7 +324,7 @@ async function smartImageLoader(wrapper, loaderEl) {
         };
 
         img.addEventListener("load", handleComplete);
-        img.addEventListener("error", handleComplete);
+        img.addEventListener("error", resetTimeout);
         srcObserver = new MutationObserver(resetTimeout);
         srcObserver.observe(img, {
             attributes: true,
