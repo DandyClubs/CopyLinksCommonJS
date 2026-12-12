@@ -317,6 +317,9 @@ async function smartImageLoader(wrapper, loaderEl) {
 
         const resetTimeout = () => {
             clearTimeout(timeoutId);
+            if(img.dataset.loaded === "true" || img.dataset.loaded === "false"){
+                return handleComplete(true);
+            }
             timeoutId = setTimeout(() => handleComplete(true), 120000);
         };
 
@@ -325,8 +328,9 @@ async function smartImageLoader(wrapper, loaderEl) {
         srcObserver = new MutationObserver(resetTimeout);
         srcObserver.observe(img, {
             attributes: true,
-            attributeFilter: ["src"]
+            attributeFilter: ["src", "data-loaded"]
         });
+        
         resetTimeout();
 
         if (img.complete && img.src !== null && img.naturalWidth > 1) {
