@@ -333,7 +333,7 @@ async function smartImageLoader(wrapper, loaderEl) {
         
         resetTimeout();
 
-        if (img.complete && img.naturalWidth > 1) {
+        if (img.complete && img.src !== null && img.naturalWidth > 1) {
             handleComplete();
         }
     })));
