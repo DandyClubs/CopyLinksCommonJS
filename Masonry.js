@@ -371,7 +371,7 @@ function updateMasonryImageStatus(wrapper, columnCount = 3, maxHeight = 600, min
     const displayedCount = items.length - failedImages.length;
 
     status.textContent =
-        `${displayedCount} / ${failedImages.length} / ${items.length}`;
+        `${displayedCount} / ${failedMasonrys.length} / ${items.length}`;
 
     wrapper.appendChild(status);
 }
