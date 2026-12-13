@@ -358,13 +358,12 @@ function updateMasonryImageStatus(wrapper, columnCount = 3, maxHeight = 600, min
     wrapper.style.position = 'relative';
 
     const items = [...wrapper.querySelectorAll('.image-masonry-item')];
-    const failedImages = items.filter(item => {
+    const failedMasonrys = items.filter(item => {
         const width = Number.parseFloat(item.style.width);
         return !Number.isFinite(width) || width === 0;
     });
-    if (failedImages.length) {
-        const missingImages = failedImages.some(item => item.width > 1 );
-        console.log(missingImages);
+    if (failedMasonrys.length) {
+        const missingImages = failedMasonrys.some(item => item.querySelector('img')?.naturalWidth > 1 );        
         if (missingImages) {            
             return optimizeSingleLayout(wrapper, columnCount, maxHeight, minWidth)
         }
