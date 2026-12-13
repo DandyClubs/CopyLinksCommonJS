@@ -85,9 +85,6 @@ class SkylineLayout {
                         targetIdx = i;
                     }
                 }
-                if (target) {
-                    console.log(item, canCrop, bestY, finalX, finalW, targetIdx, item.w, item.h, safeAvailableW);
-                }
             }
         }
 
