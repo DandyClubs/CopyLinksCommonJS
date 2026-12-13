@@ -320,7 +320,7 @@ async function smartImageLoader(wrapper, loaderEl) {
             if(img.dataset.loaded === "true" || img.dataset.loaded === "false"){
                 return handleComplete(true);
             }
-            timeoutId = setTimeout(() => handleComplete(true), 120000);
+            timeoutId = setTimeout(() => handleComplete(true), 60000);
         };
 
         img.addEventListener("load", handleComplete);
