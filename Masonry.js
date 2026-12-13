@@ -16,7 +16,7 @@ class SkylineLayout {
         this.skyline = [{ x: 0, y: 0, w: containerWidth }];
     }
 
-    placeItem(item) {
+    placeItem(item) {        
         let bestY = Infinity;
         let targetIdx = -1;
         let finalX = 0;
@@ -41,28 +41,52 @@ class SkylineLayout {
 
                 let realAvailableW = combinedW - effectiveGap;
 
-                // 최소 너비 조건 만족 시
-                if (realAvailableW >= item.w) {
-                    if (currentMaxY < bestY) {
-                        bestY = currentMaxY;
-                        finalX = seg.x + effectiveGap;
-                        finalW = item.w; // 원래 너비 유지
-                        targetIdx = i;
+                const candidateX = seg.x + effectiveGap;
+                const skylineAvailableW = Math.min(item.w, realAvailableW);
+                const safeAvailableW = this.getSafeWidthAt(
+                    candidateX,
+                    currentMaxY,
+                    item.h,
+                    skylineAvailableW
+                );
+                const candidateW = Math.floor(safeAvailableW / 2) * 2;
+                const canCrop =
+                    candidateW < item.w &&
+                    candidateW + this.gap >= item.w * this.minWidthPercent &&
+                    candidateW >= this.minWidth;
+
+                if (realAvailableW >= item.w || canCrop) {
+                    const widthsToTry = [];
+                    if (realAvailableW >= item.w) widthsToTry.push(item.w);
+                    if (canCrop) widthsToTry.push(candidateW);
+
+                    for (const width of widthsToTry) {
+                        const candidateY =
+                            this.findSafeYAt(candidateX, currentMaxY, width, item.h);
+                        if (candidateY < bestY) {
+                            bestY = candidateY;
+                            finalX = candidateX;
+                            finalW = width;
+                            targetIdx = i;
+                        }
                     }
-                    break;
-                }
-                // 2. 원래 너비로는 안 되지만, 줄여서(minWidthPercent) 들어갈 수 있는지 확인
-                else if (
+                    if (realAvailableW >= item.w) break;
+                }else if (
                     realAvailableW >= item.w * this.minWidthPercent &&
                     realAvailableW >= this.minWidth
                 ) {
-                    if (currentMaxY < bestY) {
-                        bestY = currentMaxY;
-                        finalX = seg.x + effectiveGap;
-                        finalW = Math.floor(realAvailableW / 2) * 2; // 높이는 유지하고 이미지 좌우를 크롭
+                    const candidateW = Math.floor(realAvailableW / 2) * 2;
+                    const candidateY =
+                        this.findSafeYAt(candidateX, currentMaxY, candidateW, item.h);
+                    if (candidateY < bestY) {
+                        bestY = candidateY;
+                        finalX = candidateX;
+                        finalW = candidateW;
                         targetIdx = i;
                     }
-                    break;
+                }
+                if (target) {
+                    console.log(item, canCrop, bestY, finalX, finalW, targetIdx, item.w, item.h, safeAvailableW);
                 }
             }
         }
@@ -71,7 +95,7 @@ class SkylineLayout {
         if (gapPosition && (gapPosition.y <= bestY || gapPosition.isStacked)) {
             bestY = gapPosition.y;
             finalX = gapPosition.x;
-            finalW = item.w;
+            finalW = gapPosition.w;
             targetIdx = 0;
             fillingGap = true;
         }
@@ -119,27 +143,32 @@ class SkylineLayout {
             const anchorBottom = anchor.y + anchor.h;
 
             xCandidates.forEach(x => {
-                if (x < 0 || x + item.w > this.containerWidth) return;
+                if (x < 0 || x >= this.containerWidth) return;
 
                 let y = anchor.y;
                 let attempts = 0;
 
                 while (y + item.h <= anchorBottom && attempts <= this.placedItems.length) {
                     attempts++;
-                    const blockers = this.placedItems.filter(placed => {
-                        const separatedHorizontally =
-                            x + item.w + this.gap <= placed.x ||
-                            x >= placed.x + placed.w + this.gap;
-                        const separatedVertically =
-                            y + item.h + this.gap <= placed.y ||
-                            y >= placed.y + placed.h + this.gap;
-                        return !separatedHorizontally && !separatedVertically;
-                    });
+                    const availableW = Math.min(item.w, this.containerWidth - x);
+                    const safeW = Math.floor(
+                        this.getSafeWidthAt(x, y, item.h, availableW) / 2
+                    ) * 2;
+                    const canCrop =
+                        safeW < item.w &&
+                        safeW + this.gap >= item.w * this.minWidthPercent &&
+                        safeW >= this.minWidth;
+                    if (availableW < item.w && !canCrop) break;
+
+                    const candidateW = canCrop ? safeW : item.w;
+                    const blockers = this.placedItems.filter(placed =>
+                        !this.hasGapFrom(x, y, candidateW, item.h, placed)
+                    );
 
                     if (!blockers.length) {
                         const isStacked = this.placedItems.some(placed =>
                             placed.x === x &&
-                            Math.abs(placed.w - item.w) <= this.gap &&
+                            Math.abs(placed.w - candidateW) <= this.gap &&
                             y === placed.y + placed.h + this.gap
                         );
 
@@ -150,7 +179,7 @@ class SkylineLayout {
                                 (y < bestPosition.y ||
                                     (y === bestPosition.y && x < bestPosition.x)))
                         ) {
-                            bestPosition = { x, y, isStacked };
+                            bestPosition = { x, y, w: candidateW, isStacked };
                         }
                         break;
                     }
@@ -165,6 +194,52 @@ class SkylineLayout {
         });
 
         return bestPosition;
+    }
+
+    hasGapFrom(x, y, w, h, placed) {
+        return x + w + this.gap <= placed.x ||
+            x >= placed.x + placed.w + this.gap ||
+            y + h + this.gap <= placed.y ||
+            y >= placed.y + placed.h + this.gap;
+    }
+
+    getSafeWidthAt(x, y, h, maxWidth) {
+        let safeWidth = maxWidth;
+
+        for (const placed of this.placedItems) {
+            const verticallySeparated =
+                y + h + this.gap <= placed.y ||
+                y >= placed.y + placed.h + this.gap;
+            if (verticallySeparated) continue;
+
+            if (placed.x >= x) {
+                safeWidth = Math.min(
+                    safeWidth,
+                    placed.x - this.gap - x
+                );
+            } else if (placed.x + placed.w + this.gap > x) {
+                return 0;
+            }
+        }
+
+        return Math.max(0, safeWidth);
+    }
+
+    findSafeYAt(x, y, w, h) {
+        for (let attempts = 0; attempts <= this.placedItems.length; attempts++) {
+            const blockers = this.placedItems.filter(placed =>
+                !this.hasGapFrom(x, y, w, h, placed)
+            );
+            if (!blockers.length) return y;
+
+            const nextY = Math.max(
+                ...blockers.map(placed => placed.y + placed.h + this.gap)
+            );
+            if (nextY <= y) break;
+            y = nextY;
+        }
+
+        return Infinity;
     }
 
     finalizeRowsBefore(y) {
@@ -282,7 +357,7 @@ class SkylineLayout {
     }
 }
 
-async function smartImageLoader(wrapper, loaderEl) {    
+async function smartImageLoader(wrapper, loaderEl) {
     const imgs = [...wrapper.querySelectorAll("img")];
     const total = imgs.length;
     if (total === 0) return;
@@ -301,7 +376,7 @@ async function smartImageLoader(wrapper, loaderEl) {
     await Promise.allSettled(imgs.map(img => new Promise(resolve => {
         let completed = false;
         let timeoutId;
-        let srcObserver;        
+        let srcObserver;
 
         const handleComplete = (force = false) => {
             if (completed) return;
@@ -330,7 +405,7 @@ async function smartImageLoader(wrapper, loaderEl) {
             attributes: true,
             attributeFilter: ["src", "data-loaded"]
         });
-        
+
         resetTimeout();
 
         if (img.complete && img.src !== null && img.naturalWidth > 1) {
@@ -363,8 +438,8 @@ function updateMasonryImageStatus(wrapper, columnCount = 3, maxHeight = 600, min
         return !Number.isFinite(width) || width === 0;
     });
     if (failedMasonrys.length) {
-        const missingImages = failedMasonrys.some(item => item.querySelector('img')?.naturalWidth > 1 );        
-        if (missingImages) {            
+        const missingImages = failedMasonrys.some(item => item.querySelector('img')?.naturalWidth > 1 );
+        if (missingImages) {
             return optimizeSingleLayout(wrapper, columnCount, maxHeight, minWidth)
         }
     }
@@ -556,10 +631,10 @@ function createSectionMasonry(container) {
 }
 
 function collectImageData(items) {
-    
+
     return items.map(item => {
         const img = item.querySelector('img');
-        if (!img) return null;                   
+        if (!img) return null;
         return {
             element: item,
             width: img.naturalWidth,
@@ -638,7 +713,7 @@ function optimizeSingleLayout(container, columnCount = 3, maxHeight = 600, minWi
         container.style.display = 'none';
         return;
     }
-    
+
 
     const heightSimilarityThreshold = 20;
     const ratioSimilarityThreshold = 0.08;
@@ -651,7 +726,7 @@ function optimizeSingleLayout(container, columnCount = 3, maxHeight = 600, minWi
 
     const sizeGroups = [];
     imageData.forEach((data, index) => {
-        const ratio = data.width / data.height;        
+        const ratio = data.width / data.height;
         let group = sizeGroups.find(candidate =>
             Math.abs(data.height - candidate.averageHeight) <= heightSimilarityThreshold &&
             Math.abs(ratio - candidate.averageRatio) <= ratioSimilarityThreshold
