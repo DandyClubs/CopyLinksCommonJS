@@ -1530,9 +1530,8 @@ function optimizeSingleLayout(container, columnCount = 3, maxHeight = 600, minWi
         }
     });
 
-    console.log(prioritySameItems, mixedOrSingleItems);
-    layout.placeRemainingItems(prioritySameItems);
-    layout.placeRemainingItems(mixedOrSingleItems);
+    
+    layout.placeRemainingItems([...prioritySameItems, ...mixedOrSingleItems]);
 
     // ---------------------------------------------------
     // 전체 높이 갱신
