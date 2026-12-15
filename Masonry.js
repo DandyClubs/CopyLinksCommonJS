@@ -1,7 +1,8 @@
-
 /**
- * Skyline + MaxRects 스타일 Best-Fit + Bounded Vertical Stack Layout Manager
+ * Skyline Masonry Layout Manager
  */
+
+
 class SkylineLayout {
     constructor(containerWidth, gap, minWidthPercent = 0.8, heightTolerance = 30, minWidth = 0) {
         this.containerWidth = containerWidth;
@@ -11,381 +12,45 @@ class SkylineLayout {
         this.minWidth = minWidth;
         this.rows = new Map();
         this.placedItems = [];
+        // 초기 상태: x=0부터 전체 너비만큼 빈 공간(y=0)이 있음
         this.skyline = [{ x: 0, y: 0, w: containerWidth }];
     }
 
-    even(val) {
-        return Math.round(val / 2) * 2;
-    }
-
-    floorEven(val) {
-        return Math.floor(val / 2) * 2;
-    }
-
-    /**
-     * 남은 후보 목록(items) 중 상단 빈 슬롯 -> 세로 스택 -> Best-Fit 순으로 배치
-     */
-    /**
-     * 원본 순서를 최대한 유지하면서 빈 공간을 보완하는 배치
-     * @param {Array} items
-     * @param {Object} options
-     */
-    placeRemainingItems(items, options = {}) {
-        const {
-            preserveOrder = true,
-            minItemsForReorder = 4,
-            orderPenaltyWeight = 90,
-            swapAdvantageThreshold = 140
-        } = options;
-
-        if (!items || items.length === 0) return;
-
-        // 이미지가 적거나 순서 보존이 우선인 소량 구간은 원래 순서대로 배치
-        if (!preserveOrder || items.length < minItemsForReorder) {
-            for (const item of items) {
-                this.placeItem(item);
-            }
-            return;
-        }
-
-        const pool = [...items];
-
-        while (pool.length > 0) {
-            // 1. 인접 높은 블록 하단을 넘지 않는 세로 스택 시도
-            const stackedCount = this.tryPlaceBoundedVerticalStack(pool);
-            if (stackedCount > 0) continue;
-
-            // 2. 상단 이미지 바로 아래 열린 빈 슬롯 우선 확인 (순서 페널티 반영)
-            const underPick = this.findBestUnderSlotCandidate(pool, {
-                orderPenaltyWeight: 60
-            });
-            if (underPick) {
-                const { idx, item, plan } = underPick;
-                const finalized = this.commitPlacement(item, plan);
-                if (finalized === 'RETRY') continue;
-                pool.splice(idx, 1);
-                continue;
-            }
-
-            // 3. 선두(pool[0]) 후보의 배치 가능 여부 및 점수 확인
-            const leadItem = pool[0];
-            const leadPlan = this.findPlacementPlan(leadItem);
-            const leadScore = leadPlan
-                ? this.scorePlacement(leadItem, leadPlan, 0, orderPenaltyWeight)
-                : Infinity;
-
-            let bestPick = leadPlan
-                ? { idx: 0, item: leadItem, plan: leadPlan, score: leadScore }
-                : null;
-
-            for (let idx = 1; idx < pool.length; idx++) {
-                const candidate = pool[idx];
-                const plan = this.findPlacementPlan(candidate);
-                if (!plan) continue;
-
-                const score = this.scorePlacement(candidate, plan, idx, orderPenaltyWeight);
-
-                // 선두 아이템이 들어갈 수 있다면, 확실한 이득이 있을 때만 뒤 후보로 교체
-                if (!bestPick) {
-                    bestPick = { idx, item: candidate, plan, score };
-                } else if (bestPick.idx === 0) {
-                    if (score < bestPick.score - swapAdvantageThreshold) {
-                        bestPick = { idx, item: candidate, plan, score };
-                    }
-                } else if (score < bestPick.score) {
-                    bestPick = { idx, item: candidate, plan, score };
-                }
-            }
-
-            if (bestPick) {
-                const { idx, item, plan } = bestPick;
-                const finalized = this.commitPlacement(item, plan);
-                if (finalized === 'RETRY') continue;
-                pool.splice(idx, 1);
-            } else {
-                const fallbackItem = pool.shift();
-                this.placeItem(fallbackItem);
-            }
-        }
-    }
-
-    findBestUnderSlotCandidate(pool, options = {}) {
-        const { orderPenaltyWeight = 60 } = options;
-        const slots = this.findOpenUnderSlots();
-        if (!slots.length) return null;
-
-        for (const slot of slots) {
-            let bestForSlot = null;
-
-            for (let idx = 0; idx < pool.length; idx++) {
-                const candidate = pool[idx];
-                const candH = this.even(candidate.h);
-
-                if (candH > slot.h) continue;
-
-                let targetW = null;
-                if (candidate.w <= slot.w) {
-                    targetW = this.even(candidate.w);
-                } else if (
-                    slot.w + this.gap >= candidate.w * this.minWidthPercent &&
-                    slot.w >= this.minWidth
-                ) {
-                    targetW = this.even(slot.w);
-                }
-
-                if (!targetW || targetW < this.minWidth || slot.x + targetW > this.containerWidth) {
-                    continue;
-                }
-
-                const safeY = this.findSafeYAt(slot.x, slot.y, targetW, candH);
-                if (safeY !== slot.y) continue;
-
-                const blockers = this.placedItems.filter(
-                    placed => !this.hasGapFrom(slot.x, slot.y, targetW, candH, placed)
-                );
-                if (blockers.length > 0) continue;
-
-                const widthDiff = Math.abs(slot.w - targetW);
-                const heightDiff = Number.isFinite(slot.h) ? Math.max(0, slot.h - candH) : 0;
-                const score = widthDiff * 2.0 + heightDiff * 0.5 + idx * orderPenaltyWeight;
-
-                if (!bestForSlot || score < bestForSlot.score) {
-                    bestForSlot = {
-                        idx,
-                        item: candidate,
-                        score,
-                        plan: {
-                            x: slot.x,
-                            y: slot.y,
-                            w: targetW,
-                            h: candH,
-                            fillingGap: true
-                        }
-                    };
-                }
-            }
-
-            if (bestForSlot) {
-                return {
-                    idx: bestForSlot.idx,
-                    item: bestForSlot.item,
-                    plan: bestForSlot.plan
-                };
-            }
-        }
-
-        return null;
-    }
-
-    scorePlacement(item, plan, poolIndex, orderPenaltyWeight = 90) {
-        const w = this.even(plan.w);
-        const widthWaste = Math.max(0, item.w - w);
-        const adjacentRightSpace = Math.max(0, this.containerWidth - (plan.x + w));
-        const tightFitBonus =
-            adjacentRightSpace < this.minWidth
-                ? -180
-                : -Math.min(120, (w / Math.max(1, this.containerWidth)) * 120);
-        const gapBonus = plan.fillingGap ? -260 : 0;
-        const orderPenalty = poolIndex * orderPenaltyWeight;
-
-        return plan.y * 2.0 + widthWaste * 1.5 + orderPenalty + tightFitBonus + gapBonus;
-    }
-
-    /**
-     * 배치된 상단 아이템들 바로 아래(y = p.y + p.h + gap)의 열린 빈 슬롯 탐색
-     */
-    findOpenUnderSlots() {
-        const slots = [];
-        const sortedAnchors = [...this.placedItems].sort(
-            (a, b) => (a.y + a.h) - (b.y + b.h) || a.x - b.x
-        );
-
-        for (const anchor of sortedAnchors) {
-            const slotY = anchor.y + anchor.h + this.gap;
-            if (slotY >= this.getMaxHeight()) continue;
-
-            // anchor의 x 구간을 기준으로 좌우 인접 블록과의 간격을 반영한 가용 폭 계산
-            let leftBound = anchor.x;
-            for (const other of this.placedItems) {
-                if (other === anchor) continue;
-                const overlapsY = !(slotY + 40 <= other.y || slotY >= other.y + other.h + this.gap);
-                if (!overlapsY) continue;
-
-                const otherRight = other.x + other.w;
-                if (otherRight <= anchor.x && otherRight + this.gap > leftBound) {
-                    leftBound = otherRight + this.gap;
-                }
-            }
-
-            const maxPossibleW = this.containerWidth - leftBound;
-            const safeW = this.floorEven(this.getSafeWidthAt(leftBound, slotY, 60, maxPossibleW));
-            if (safeW < this.minWidth) continue;
-
-            // slotY 아래쪽에서 가로 겹침이 발생하는 가장 가까운 블록/스카이라인 상단까지의 높이 계산
-            let ceilingY = Infinity;
-            for (const other of this.placedItems) {
-                if (other.y < slotY) continue;
-                const overlapsX = !(leftBound + safeW + this.gap <= other.x || leftBound >= other.x + other.w + this.gap);
-                if (overlapsX) {
-                    ceilingY = Math.min(ceilingY, other.y - this.gap);
-                }
-            }
-            for (const seg of this.skyline) {
-                if (seg.y <= slotY) continue;
-                const overlapsX = !(leftBound + safeW <= seg.x || leftBound >= seg.x + seg.w);
-                if (overlapsX) {
-                    ceilingY = Math.min(ceilingY, seg.y - this.gap);
-                }
-            }
-
-            const availableH = Number.isFinite(ceilingY) ? Math.max(0, ceilingY - slotY) : Infinity;
-            if (availableH <= 0) continue;
-
-            slots.push({
-                x: Math.round(leftBound),
-                y: Math.round(slotY),
-                w: safeW,
-                h: availableH
-            });
-        }
-
-        // 가장 위쪽(y가 작고, 같은 y면 왼쪽 x가 작은) 슬롯 우선 정렬
-        return slots.sort((a, b) => a.y - b.y || a.x - b.x);
-    }
-
-
-    /**
-     * 옆 블록의 바닥(limitY)을 넘지 않는 범위 내에서 짧은 동일 규격 이미지들을 세로로 쌓음
-     */
-    tryPlaceBoundedVerticalStack(pool) {
-        if (!pool.length || !this.placedItems.length) return 0;
-
-        const tallAnchors = [...this.placedItems].sort((a, b) => (a.y + a.h) - (b.y + b.h));
-
-        for (const anchor of tallAnchors) {
-            const limitY = anchor.y + anchor.h;
-            const xCandidates = [
-                anchor.x - this.gap,
-                anchor.x + anchor.w + this.gap
-            ];
-
-            for (let c = 0; c < xCandidates.length; c++) {
-                for (let idx = 0; idx < pool.length; idx++) {
-                    const seed = pool[idx];
-                    if (seed.h >= anchor.h * 0.65) continue;
-
-                    const groupIndices = [idx];
-                    for (let j = 0; j < pool.length; j++) {
-                        if (j === idx) continue;
-                        const other = pool[j];
-                        const sameRatio = Math.abs(other.ratio - seed.ratio) <= 0.1;
-                        const sameHeight = Math.abs(other.h - seed.h) <= 12;
-                        if (sameRatio && sameHeight) {
-                            groupIndices.push(j);
-                        }
-                    }
-
-                    const unitH = this.even(seed.h);
-                    if (unitH <= 0) continue;
-
-                    const rawX = c === 0 ? anchor.x - this.gap - seed.w : anchor.x + anchor.w + this.gap;
-                    const x = this.even(Math.max(0, rawX));
-                    if (x < 0 || x >= this.containerWidth) continue;
-
-                    const startY = Math.max(anchor.y, this.getSkylineYAt(x, Math.min(seed.w, this.containerWidth - x)));
-                    if (startY + unitH > limitY) continue;
-
-                    const maxByHeight = Math.floor((limitY - startY + this.gap) / (unitH + this.gap));
-                    const stackCount = Math.min(groupIndices.length, maxByHeight);
-                    if (stackCount < 2) continue;
-
-                    const totalStackH = stackCount * unitH + (stackCount - 1) * this.gap;
-                    const availableW = Math.min(seed.w, this.containerWidth - x);
-                    const safeW = this.floorEven(this.getSafeWidthAt(x, startY, totalStackH, availableW));
-                    const canCrop =
-                        safeW < seed.w &&
-                        safeW + this.gap >= seed.w * this.minWidthPercent &&
-                        safeW >= this.minWidth;
-
-                    const finalW = this.even(
-                        availableW >= seed.w
-                            ? seed.w
-                            : (canCrop ? safeW : 0)
-                    );
-                    if (!finalW || x + finalW > this.containerWidth) continue;
-
-                    let overlaps = false;
-                    for (let k = 0; k < stackCount; k++) {
-                        const itemY = startY + k * (unitH + this.gap);
-                        const blocked = this.placedItems.some(
-                            placed => !this.hasGapFrom(x, itemY, finalW, unitH, placed)
-                        );
-                        if (blocked) {
-                            overlaps = true;
-                            break;
-                        }
-                    }
-                    if (overlaps) continue;
-
-                    const chosenIndices = groupIndices.slice(0, stackCount).sort((a, b) => b - a);
-                    const chosenItems = chosenIndices.map(i => pool[i]);
-
-                    for (let k = 0; k < chosenItems.length; k++) {
-                        const targetItem = chosenItems[k];
-                        const itemY = startY + k * (unitH + this.gap);
-                        this.applyDomAndState(targetItem, x, itemY, finalW, unitH, true);
-                    }
-
-                    chosenIndices.forEach(i => pool.splice(i, 1));
-                    return stackCount;
-                }
-            }
-        }
-
-        return 0;
-    }
-
-    getSkylineYAt(x, w) {
-        const endX = x + w;
-        let maxY = 0;
-        for (const seg of this.skyline) {
-            const segEnd = seg.x + seg.w;
-            if (Math.max(x, seg.x) < Math.min(endX, segEnd)) {
-                maxY = Math.max(maxY, seg.y);
-            }
-        }
-        return maxY;
-    }
-
-    findPlacementPlan(item) {
+    placeItem(item) {
+        const target = item.element.querySelector('img[src="https://wsrv.nl/?url=https%3A%2F%2Fu.11img.com%2Fi%2F2023%2F04%2F22%2Fbry3bn.gif"]');
         let bestY = Infinity;
         let targetIdx = -1;
         let finalX = 0;
         let finalW = item.w;
-        let finalH = this.even(item.h);
+        let finalH = item.h;
         let fillingGap = false;
 
+        // 1. 최적의 위치 찾기 (가장 낮은 Y를 가진 구간 탐색)
         for (let i = 0; i < this.skyline.length; i++) {
-            const seg = this.skyline[i];
-            const effectiveGap = seg.x === 0 ? 0 : this.gap;
+            let seg = this.skyline[i];
+            let effectiveGap = (seg.x === 0) ? 0 : this.gap;
+
+            // 현재 세그먼트부터 오른쪽으로 가용 너비 계산
+            // (연속된 세그먼트들을 합쳐서 공간이 나오는지 확인해야 합니다)
+            let combinedW = 0;
+            let currentMaxY = 0;
 
             for (let j = i; j < this.skyline.length; j++) {
-                const nextSeg = this.skyline[j];
-                const combinedW = (nextSeg.x + nextSeg.w) - seg.x;
-                const currentMaxY = Math.max(
-                    ...this.skyline.slice(i, j + 1).map(s => s.y)
-                );
+                let nextSeg = this.skyline[j];
+                combinedW = (nextSeg.x + nextSeg.w) - seg.x;
+                currentMaxY = Math.max(currentMaxY, nextSeg.y);
 
-                const realAvailableW = combinedW - effectiveGap;
+                let realAvailableW = combinedW - effectiveGap;
+
                 const candidateX = seg.x + effectiveGap;
                 const skylineAvailableW = Math.min(item.w, realAvailableW);
                 const safeAvailableW = this.getSafeWidthAt(
                     candidateX,
                     currentMaxY,
-                    finalH,
+                    item.h,
                     skylineAvailableW
                 );
-                const candidateW = this.floorEven(safeAvailableW);
+                const candidateW = Math.floor(safeAvailableW / 2) * 2;
                 const canCrop =
                     candidateW < item.w &&
                     candidateW + this.gap >= item.w * this.minWidthPercent &&
@@ -393,12 +58,12 @@ class SkylineLayout {
 
                 if (realAvailableW >= item.w || canCrop) {
                     const widthsToTry = [];
-                    if (realAvailableW >= item.w) widthsToTry.push(this.floorEven(Math.min(item.w, safeAvailableW)));
-                    if (canCrop && candidateW > 0) widthsToTry.push(candidateW);
+                    if (realAvailableW >= item.w) widthsToTry.push(item.w);
+                    if (canCrop) widthsToTry.push(candidateW);
 
                     for (const width of widthsToTry) {
-                        if (!width || width < this.minWidth) continue;
-                        const candidateY = this.findSafeYAt(candidateX, currentMaxY, width, finalH);
+                        const candidateY =
+                            this.findSafeYAt(candidateX, currentMaxY, width, item.h);
                         if (candidateY < bestY) {
                             bestY = candidateY;
                             finalX = candidateX;
@@ -407,22 +72,9 @@ class SkylineLayout {
                         }
                     }
                     if (realAvailableW >= item.w) break;
-                } else if (
-                    realAvailableW >= item.w * this.minWidthPercent &&
-                    realAvailableW >= this.minWidth
-                ) {
-                    const fallbackW = this.floorEven(
-                        this.getSafeWidthAt(candidateX, currentMaxY, finalH, realAvailableW)
-                    );
-                    if (fallbackW >= this.minWidth) {
-                        const candidateY = this.findSafeYAt(candidateX, currentMaxY, fallbackW, finalH);
-                        if (candidateY < bestY) {
-                            bestY = candidateY;
-                            finalX = candidateX;
-                            finalW = fallbackW;
-                            targetIdx = i;
-                        }
-                    }
+                }
+                if (target) {
+                    console.log(item, canCrop, bestY, finalX, finalW, targetIdx, item.w, item.h, safeAvailableW);
                 }
             }
         }
@@ -436,60 +88,35 @@ class SkylineLayout {
             fillingGap = true;
         }
 
-        if (targetIdx === -1) return null;
+        if (targetIdx !== -1) {
+            if (!fillingGap && this.finalizeRowsBefore(bestY)) {
+                return this.placeItem(item);
+            }
 
-        return {
-            x: finalX,
-            y: bestY,
-            w: this.even(finalW),
-            h: finalH,
-            fillingGap
-        };
-    }
+            // DOM 반영
+            finalW = Math.round(finalW / 2) * 2;
+            finalH = Math.round(finalH / 2) * 2;
+            item.w = finalW;
+            item.element.style.position = 'absolute';
+            item.element.style.width = `${finalW}px`;
+            item.element.style.height = `${finalH}px`;
+            item.element.style.left = `${finalX}px`;
+            item.element.style.top = `${bestY}px`;
 
-    commitPlacement(item, plan) {
-        if (!plan.fillingGap && this.finalizeRowsBefore(plan.y)) {
-            return 'RETRY';
+            // 스카이라인 상태 갱신
+            this.updateSkyline(finalX, bestY, finalW, finalH);
+            this.placedItems.push({
+                x: finalX,
+                y: bestY,
+                w: finalW,
+                h: finalH
+            });
+            const row = this.rows.get(bestY) || { items: [], finalized: false };
+            row.items.push({ x: finalX, w: finalW, h: finalH, fillingGap });
+            this.rows.set(bestY, row);
+            return { x: finalX, y: bestY, w: finalW };
         }
-        this.applyDomAndState(item, plan.x, plan.y, plan.w, plan.h, plan.fillingGap);
-        return 'PLACED';
-    }
-
-    applyDomAndState(item, x, y, w, h, fillingGap) {
-        const finalX = Math.round(x);
-        const finalY = Math.round(y);
-        const finalW = this.even(w);
-        const finalH = this.even(h);
-
-        item.w = finalW;
-        item.h = finalH;
-        item.element.style.position = 'absolute';
-        item.element.style.width = `${finalW}px`;
-        item.element.style.height = `${finalH}px`;
-        item.element.style.left = `${finalX}px`;
-        item.element.style.top = `${finalY}px`;
-
-        this.updateSkyline(finalX, finalY, finalW, finalH);
-        this.placedItems.push({
-            x: finalX,
-            y: finalY,
-            w: finalW,
-            h: finalH
-        });
-
-        const row = this.rows.get(finalY) || { items: [], finalized: false };
-        row.items.push({ x: finalX, w: finalW, h: finalH, fillingGap });
-        this.rows.set(finalY, row);
-    }
-
-    placeItem(item) {
-        const plan = this.findPlacementPlan(item);
-        if (!plan) return null;
-        const result = this.commitPlacement(item, plan);
-        if (result === 'RETRY') {
-            return this.placeItem(item);
-        }
-        return { x: plan.x, y: plan.y, w: plan.w };
+        return null;
     }
 
     findBestGap(item) {
@@ -503,8 +130,7 @@ class SkylineLayout {
             ];
             const anchorBottom = anchor.y + anchor.h;
 
-            xCandidates.forEach(rawX => {
-                const x = this.even(rawX);
+            xCandidates.forEach(x => {
                 if (x < 0 || x >= this.containerWidth) return;
 
                 let y = anchor.y;
@@ -513,9 +139,9 @@ class SkylineLayout {
                 while (y + item.h <= anchorBottom && attempts <= this.placedItems.length) {
                     attempts++;
                     const availableW = Math.min(item.w, this.containerWidth - x);
-                    const safeW = this.floorEven(
-                        this.getSafeWidthAt(x, y, item.h, availableW)
-                    );
+                    const safeW = Math.floor(
+                        this.getSafeWidthAt(x, y, item.h, availableW) / 2
+                    ) * 2;
                     const canCrop =
                         safeW < item.w &&
                         safeW + this.gap >= item.w * this.minWidthPercent &&
@@ -552,7 +178,7 @@ class SkylineLayout {
                     if (nextY <= y) break;
                     y = nextY;
                 }
-            });
+            })
         });
 
         return bestPosition;
@@ -671,8 +297,12 @@ class SkylineLayout {
         const newY = y + h + this.gap;
         const newX = x;
         const newW = w;
-        const newSegments = [];
 
+        // 1. 새로운 구간 삽입 (기존 구간들 사이를 비집고 들어감)
+        // 기존의 단순 splice 대신, 영역을 덮어씌우는 로직
+        let newSegments = [];
+
+        // 새 구간 시작 전의 기존 구간들 유지
         this.skyline.forEach(s => {
             if (s.x < newX && s.x + s.w > newX) {
                 newSegments.push({ x: s.x, y: s.y, w: newX - s.x });
@@ -686,7 +316,10 @@ class SkylineLayout {
         });
 
         newSegments.push({ x: newX, y: newY, w: newW });
+
+        // 2. X축 기준 정렬
         newSegments.sort((a, b) => a.x - b.x);
+
         this.mergeSkyline(newSegments);
     }
 
@@ -695,7 +328,7 @@ class SkylineLayout {
         if (segments.length > 0) {
             let current = segments[0];
             for (let i = 1; i < segments.length; i++) {
-                const next = segments[i];
+                let next = segments[i];
                 if (current.y === next.y) {
                     current.w += next.w;
                 } else {
@@ -747,7 +380,7 @@ async function smartImageLoader(wrapper, loaderEl) {
 
         const resetTimeout = () => {
             clearTimeout(timeoutId);
-            if (img.dataset.loaded === "true" || img.dataset.loaded === "false") {
+            if(img.dataset.loaded === "true" || img.dataset.loaded === "false"){
                 return handleComplete(true);
             }
             timeoutId = setTimeout(() => handleComplete(true), 60000);
@@ -793,7 +426,7 @@ function updateMasonryImageStatus(wrapper, columnCount = 3, maxHeight = 600, min
         return !Number.isFinite(width) || width === 0;
     });
     if (failedMasonrys.length) {
-        const missingImages = failedMasonrys.some(item => item.querySelector('img')?.naturalWidth > 1);
+        const missingImages = failedMasonrys.some(item => item.querySelector('img')?.naturalWidth > 1 );
         if (missingImages) {
             return optimizeSingleLayout(wrapper, columnCount, maxHeight, minWidth)
         }
@@ -1509,29 +1142,11 @@ function optimizeSingleLayout(container, columnCount = 3, maxHeight = 600, minWi
     const layout =
         new SkylineLayout(containerWidth, gap, 0.95, 30, normalizedMinWidth);
 
-    // 같은 크기/비율 그룹을 먼저 배치해 기준 블록 구성
-    const sameSizeGroups = new Map();
-    allCalculatedItems.forEach(item => {
-        const key = `${Math.round(item.w / 10)}_${Math.round(item.h / 10)}`;
-        const bucket = sameSizeGroups.get(key) || [];
-        bucket.push(item);
-        sameSizeGroups.set(key, bucket);
+    allCalculatedItems.forEach(data => {
+
+        layout.placeItem(data);
+
     });
-
-    const prioritySameItems = [];
-    const mixedOrSingleItems = [];
-
-    allCalculatedItems.forEach(item => {
-        const key = `${Math.round(item.w / 10)}_${Math.round(item.h / 10)}`;
-        if ((sameSizeGroups.get(key)?.length || 0) >= 2) {
-            prioritySameItems.push(item);
-        } else {
-            mixedOrSingleItems.push(item);
-        }
-    });
-
-    
-    layout.placeRemainingItems([...prioritySameItems, ...mixedOrSingleItems]);
 
     // ---------------------------------------------------
     // 전체 높이 갱신
