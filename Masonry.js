@@ -1,3 +1,437 @@
+// MaxRects + Skyline 하이브리드 패커
+
+class ImageItem {
+  constructor(id, width, height, originalIndex) {
+    this.id = String(id);
+    this.width = width;
+    this.height = height;
+    this.originalIndex = originalIndex;
+  }
+}
+
+class Rect {
+  constructor(x, y, width, height) {
+    this.x = x;
+    this.y = y;
+    this.width = width;
+    this.height = height;
+  }
+
+  get right() {
+    return this.x + this.width;
+  }
+
+  get bottom() {
+    return this.y + this.height;
+  }
+
+  get area() {
+    return this.width * this.height;
+  }
+}
+
+class SkySegment {
+  constructor(x, width, y) {
+    this.x = x;
+    this.width = width;
+    this.y = y;
+  }
+
+  get right() {
+    return this.x + this.width;
+  }
+}
+
+class MaxRectsSkylinePacker {
+  constructor(binWidth, binHeight = null) {
+    if (binWidth <= 0) {
+      throw new Error("binWidth는 0보다 커야 합니다.");
+    }
+    this.binWidth = binWidth;
+    this.binHeight = binHeight;
+    this.skyline = [new SkySegment(0, binWidth, 0)];
+    this.placed = [];
+    this.freeRects = [];
+  }
+
+  fitsBinHeight(y, h) {
+    if (this.binHeight === null || this.binHeight === undefined) {
+      return true;
+    }
+    return y + h <= this.binHeight;
+  }
+
+  findSkylinePosition(w, h) {
+    if (w > this.binWidth) return null;
+
+    let bestX = null;
+    let bestY = null;
+
+    for (let i = 0; i < this.skyline.length; i++) {
+      const seg = this.skyline[i];
+      if (seg.x + w > this.binWidth) break;
+
+      let maxY = seg.y;
+      let coveredWidth = 0;
+
+      for (let j = i; j < this.skyline.length; j++) {
+        const cur = this.skyline[j];
+        const overlapStart = Math.max(seg.x, cur.x);
+        const overlapEnd = Math.min(seg.x + w, cur.right);
+
+        if (overlapEnd > overlapStart) {
+          if (cur.y > maxY) maxY = cur.y;
+          coveredWidth += overlapEnd - overlapStart;
+        }
+
+        if (coveredWidth >= w) break;
+      }
+
+      if (!this.fitsBinHeight(maxY, h)) continue;
+
+      if (
+        bestY === null ||
+        maxY < bestY ||
+        (maxY === bestY && (bestX === null || seg.x < bestX))
+      ) {
+        bestY = maxY;
+        bestX = seg.x;
+      }
+    }
+
+    return bestX === null || bestY === null ? null : { x: bestX, y: bestY };
+  }
+
+  addSkylineSegment(x, y, w, h) {
+    const newBottom = y + h;
+    const nextSkyline = [];
+
+    for (const seg of this.skyline) {
+      if (seg.right <= x || seg.x >= x + w) {
+        nextSkyline.push(seg);
+        continue;
+      }
+
+      if (seg.x < x) {
+        nextSkyline.push(new SkySegment(seg.x, x - seg.x, seg.y));
+      }
+
+      const ovStart = Math.max(seg.x, x);
+      const ovEnd = Math.min(seg.right, x + w);
+      const ovW = ovEnd - ovStart;
+
+      if (seg.y > newBottom) {
+        this.registerFreeRect(
+          new Rect(ovStart, newBottom, ovW, seg.y - newBottom)
+        );
+      }
+
+      nextSkyline.push(new SkySegment(ovStart, ovW, newBottom));
+
+      if (seg.right > x + w) {
+        nextSkyline.push(new SkySegment(x + w, seg.right - (x + w), seg.y));
+      }
+    }
+
+    this.skyline = this.mergeSkyline(nextSkyline);
+  }
+
+  mergeSkyline(segments) {
+    if (segments.length === 0) return [];
+    const sorted = [...segments].sort((a, b) => a.x - b.x);
+    const merged = [sorted[0]];
+
+    for (let i = 1; i < sorted.length; i++) {
+      const cur = sorted[i];
+      const prev = merged[merged.length - 1];
+      if (prev.right === cur.x && prev.y === cur.y) {
+        prev.width += cur.width;
+      } else {
+        merged.push(cur);
+      }
+    }
+
+    return merged;
+  }
+
+  registerFreeRect(rect) {
+    if (rect.width <= 0 || rect.height <= 0) return;
+
+    for (const existing of this.freeRects) {
+      if (existing.y === rect.y && existing.height === rect.height) {
+        if (existing.right === rect.x) {
+          existing.width += rect.width;
+          return;
+        }
+        if (rect.right === existing.x) {
+          existing.x = rect.x;
+          existing.width += rect.width;
+          return;
+        }
+      }
+    }
+
+    this.freeRects.push(rect);
+  }
+
+  pruneAndSplitFreeRects(placedRect) {
+    const updated = [];
+
+    for (const fr of this.freeRects) {
+      if (!this.intersects(fr, placedRect)) {
+        updated.push(fr);
+        continue;
+      }
+
+      if (placedRect.y > fr.y) {
+        updated.push(new Rect(fr.x, fr.y, fr.width, placedRect.y - fr.y));
+      }
+      if (placedRect.bottom < fr.bottom) {
+        updated.push(
+          new Rect(fr.x, placedRect.bottom, fr.width, fr.bottom - placedRect.bottom)
+        );
+      }
+      if (placedRect.x > fr.x) {
+        updated.push(new Rect(fr.x, fr.y, placedRect.x - fr.x, fr.height));
+      }
+      if (placedRect.right < fr.right) {
+        updated.push(
+          new Rect(placedRect.right, fr.y, fr.right - placedRect.right, fr.height)
+        );
+      }
+    }
+
+    this.freeRects = this.removeContainedRects(updated);
+  }
+
+  intersects(a, b) {
+    return !(
+      a.right <= b.x ||
+      b.right <= a.x ||
+      a.bottom <= b.y ||
+      b.bottom <= a.y
+    );
+  }
+
+  contains(outer, inner) {
+    return (
+      outer.x <= inner.x &&
+      outer.y <= inner.y &&
+      outer.right >= inner.right &&
+      outer.bottom >= inner.bottom
+    );
+  }
+
+  removeContainedRects(rects) {
+    const valid = rects.filter((r) => r.width > 0 && r.height > 0);
+    const result = [];
+
+    for (let i = 0; i < valid.length; i++) {
+      let isContained = false;
+      for (let j = 0; j < valid.length; j++) {
+        if (i !== j && this.contains(valid[j], valid[i])) {
+          isContained = true;
+          break;
+        }
+      }
+      if (!isContained) {
+        result.push(valid[i]);
+      }
+    }
+
+    return result;
+  }
+
+  placeOnSkyline(item, stage) {
+    const pos = this.findSkylinePosition(item.width, item.height);
+    if (!pos) return false;
+
+    const rect = new Rect(pos.x, pos.y, item.width, item.height);
+    this.addSkylineSegment(rect.x, rect.y, rect.width, rect.height);
+    this.pruneAndSplitFreeRects(rect);
+    this.placed.push({ item, rect, stage });
+    return true;
+  }
+
+  fillGapsFromPool(pool, stage) {
+    while (this.freeRects.length > 0 && pool.length > 0) {
+      let bestChoice = null;
+      let bestScore = null;
+
+      for (let idx = 0; idx < pool.length; idx++) {
+        const item = pool[idx];
+
+        for (const fr of this.freeRects) {
+          if (item.width <= fr.width && item.height <= fr.height) {
+            const wasteArea = fr.area - item.width * item.height;
+            const leftoverW = fr.width - item.width;
+            const leftoverH = fr.height - item.height;
+            const shortSide = Math.min(leftoverW, leftoverH);
+
+            const score = [wasteArea, shortSide, item.originalIndex];
+            if (
+              bestScore === null ||
+              score[0] < bestScore[0] ||
+              (score[0] === bestScore[0] && score[1] < bestScore[1]) ||
+              (score[0] === bestScore[0] &&
+                score[1] === bestScore[1] &&
+                score[2] < bestScore[2])
+            ) {
+              bestScore = score;
+              bestChoice = {
+                poolIndex: idx,
+                targetRect: new Rect(fr.x, fr.y, item.width, item.height),
+              };
+            }
+          }
+        }
+      }
+
+      if (!bestChoice) break;
+
+      const [chosenItem] = pool.splice(bestChoice.poolIndex, 1);
+      this.pruneAndSplitFreeRects(bestChoice.targetRect);
+      this.placed.push({
+        item: chosenItem,
+        rect: bestChoice.targetRect,
+        stage,
+      });
+    }
+  }
+
+  removeFromRemaining(remaining, targetItem) {
+    const idx = remaining.indexOf(targetItem);
+    if (idx !== -1) {
+      remaining.splice(idx, 1);
+    }
+  }
+
+  /**
+   * 현재 remaining에서 (width, height) 개수가 가장 많은 그룹을 찾습니다.
+   * minCount 이상인 그룹만 "다수 그룹"으로 인정합니다.
+   */
+  findTopSizeGroup(remaining, minCount = 2) {
+    const groups = new Map();
+
+    for (const item of remaining) {
+      const key = `${item.width}x${item.height}`;
+      if (!groups.has(key)) {
+        groups.set(key, {
+          width: item.width,
+          height: item.height,
+          firstIndex: item.originalIndex,
+          items: [],
+        });
+      }
+      groups.get(key).items.push(item);
+    }
+
+    let bestGroup = null;
+    for (const group of groups.values()) {
+      if (group.items.length < minCount) continue;
+      if (
+        !bestGroup ||
+        group.items.length > bestGroup.items.length ||
+        (group.items.length === bestGroup.items.length &&
+          group.firstIndex < bestGroup.firstIndex)
+      ) {
+        bestGroup = group;
+      }
+    }
+
+    return bestGroup;
+  }
+
+  placeSameHeight(remaining, heights, stage) {
+    if (!heights || heights.size === 0) return;
+    const candidates = remaining.filter((it) => heights.has(it.height));
+    for (const item of candidates) {
+      if (this.placeOnSkyline(item, stage)) {
+        this.removeFromRemaining(remaining, item);
+      }
+    }
+  }
+
+  pack(items, { minGroupCount = 2 } = {}) {
+    const remaining = [...items];
+    let cycle = 0;
+
+    // 순환 루프: 남은 이미지에서 가장 많은 동일 크기 그룹 배치 -> 같은 높이 이미지 배치
+    while (remaining.length > 0) {
+      const topGroup = this.findTopSizeGroup(remaining, minGroupCount);
+      if (!topGroup) break;
+
+      cycle += 1;
+      const placedHeights = new Set();
+
+      for (const item of topGroup.items) {
+        if (this.placeOnSkyline(item, `cycle_${cycle}_top_group`)) {
+          this.removeFromRemaining(remaining, item);
+          placedHeights.add(item.height);
+        }
+      }
+
+      this.placeSameHeight(
+        remaining,
+        placedHeights,
+        `cycle_${cycle}_same_height`
+      );
+    }
+
+    // 나머지 이미지는 원래 순서(originalIndex) 우선 배치 + MaxRects 빈 공간 채우기
+    remaining.sort((a, b) => a.originalIndex - b.originalIndex);
+    const unplacedPool = [];
+
+    for (const item of remaining) {
+      if (this.freeRects.length > 0 && unplacedPool.length > 0) {
+        this.fillGapsFromPool(unplacedPool, "final_gap_fill_maxrects");
+      }
+
+      if (this.placeOnSkyline(item, "final_original_order_skyline")) {
+        if (this.freeRects.length > 0 && unplacedPool.length > 0) {
+          this.fillGapsFromPool(unplacedPool, "final_gap_fill_maxrects");
+        }
+      } else {
+        unplacedPool.push(item);
+      }
+    }
+
+    if (this.freeRects.length > 0 && unplacedPool.length > 0) {
+      this.fillGapsFromPool(unplacedPool, "final_gap_fill_maxrects");
+    }
+
+    return this.placed;
+  }
+}
+
+/**
+// --- 실행 예시 ---
+const rawImages = [
+  ["1", 4, 4],
+  ["2", 6, 2],
+  ["3", 4, 4],
+  ["4", 4, 4],
+  ["5", 2, 2],
+  ["6", 6, 2],
+  ["7", 5, 3],
+  ["8", 4, 4],
+  ["9", 3, 2],
+];
+
+const items = rawImages.map(
+  ([id, w, h], idx) => new ImageItem(id, w, h, idx)
+);
+
+const packer = new MaxRectsSkylinePacker(14, 12);
+const result = packer.pack(items, { minGroupCount: 2 });
+
+for (const p of result) {
+  console.log(
+    `[${p.stage}] id=${p.item.id} pos=(${p.rect.x}, ${p.rect.y}) size=${p.rect.width}x${p.rect.height} origIdx=${p.item.originalIndex}`
+  );
+}
+*/
+
 /**
  * Skyline Masonry Layout Manager
  */
@@ -16,8 +450,7 @@ class SkylineLayout {
         this.skyline = [{ x: 0, y: 0, w: containerWidth }];
     }
 
-    placeItem(item) {
-        const target = item.element.querySelector('img[src="https://wsrv.nl/?url=https%3A%2F%2Fu.11img.com%2Fi%2F2023%2F04%2F22%2Fbry3bn.gif"]');
+    placeItem(item) {        
         let bestY = Infinity;
         let targetIdx = -1;
         let finalX = 0;
@@ -72,9 +505,6 @@ class SkylineLayout {
                         }
                     }
                     if (realAvailableW >= item.w) break;
-                }
-                if (target) {
-                    console.log(item, canCrop, bestY, finalX, finalW, targetIdx, item.w, item.h, safeAvailableW);
                 }
             }
         }
