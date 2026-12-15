@@ -1111,7 +1111,7 @@ function buildAverageHeights(data, threshold = 20) {
     return finalMapping;
 }
 
-function optimizeSingleLayout(container, columnCount = 3, maxHeight = 600, minWidth = 140, reCheck = false) {
+function optimizeSingleLayout(container, columnCount = 3, maxHeight = 600, minWidth = 140) {
 
     const allItems =
         Array.from(container.querySelectorAll('.image-masonry-item'));
