@@ -1048,6 +1048,7 @@ const DB_PREFIX_RULES = {
     "GML": ["FANZA_DIGITAL",""],
     "GMBM": ["FANZA_DIGITAL","h_1133"],
     "GOGO": ["FANZA_DIGITAL","h_1133"],
+    "GONE": ["FANZA_DIGITAL","h_1133"],
 };
 
 
