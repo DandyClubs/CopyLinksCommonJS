@@ -1081,7 +1081,7 @@ function optimizeSingleLayout(container, columnCount = 3, maxHeight = 600, minWi
         frequencyByIndex[b.index] - frequencyByIndex[a.index] || a.index - b.index
     );
 
-    console.log('adjustedItems:', adjustedItems);
+    
 
     // Include the gap in each packed footprint so the rendered images stay separated.
     const shrinkThreshold = 0.85;
