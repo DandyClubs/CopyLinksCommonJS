@@ -1,11 +1,11 @@
 // MaxRects + Skyline 하이브리드 패커
 
 class ImageItem {
-  constructor(id, width, height, originalIndex) {
+  constructor(id, width, height, minWidth = 0) {
     this.id = String(id);
     this.width = width;
     this.height = height;
-    this.originalIndex = originalIndex;
+    this.minWidth = minWidth;
   }
 }
 
@@ -43,15 +43,19 @@ class SkySegment {
 }
 
 class MaxRectsSkylinePacker {
-  constructor(binWidth, binHeight = null) {
+  constructor(binWidth, binHeight = null, gap = 0) {
     if (binWidth <= 0) {
       throw new Error("binWidth는 0보다 커야 합니다.");
     }
     this.binWidth = binWidth;
     this.binHeight = binHeight;
+    this.gap = gap;
     this.skyline = [new SkySegment(0, binWidth, 0)];
     this.placed = [];
     this.freeRects = [];
+    this.groupsByItem = new Map();
+    this.sizeGroups = [];
+    this.shrinkThreshold = 0.85;
   }
 
   fitsBinHeight(y, h) {
@@ -242,8 +246,167 @@ class MaxRectsSkylinePacker {
     return result;
   }
 
+  getScaledGroupDimensions(group, scale) {
+    const baseWidth = group.baseWidth - this.gap;
+    const baseHeight = group.baseHeight - this.gap;
+    const width = Math.floor(baseWidth * scale) + this.gap;
+    const height = Math.floor(baseHeight * scale) + this.gap;
+    if (width - this.gap < group.minWidth) return null;
+    const actualScale = Math.min(
+      (width - this.gap) / baseWidth,
+      (height - this.gap) / baseHeight
+    );
+
+    if (actualScale < this.shrinkThreshold) return null;
+    return { width, height, scale: actualScale };
+  }
+
+  applyGroupScale(group, scale) {
+    const dimensions = this.getScaledGroupDimensions(group, scale);
+    if (!dimensions || dimensions.scale >= group.scale) return false;
+
+    group.scale = dimensions.scale;
+    group.items.forEach(item => {
+      item.width = dimensions.width;
+      item.height = dimensions.height;
+    });
+    this.placed.forEach(({ item, rect }) => {
+      if (this.groupsByItem.get(item) === group) {
+        rect.width = item.width;
+        rect.height = item.height;
+      }
+    });
+    return true;
+  }
+
+  prepareSizeGroups(items) {
+    const groupsBySize = new Map();
+    this.groupsByItem.clear();
+    this.sizeGroups = [];
+
+    items.forEach(item => {
+      const key = `${item.width}x${item.height}`;
+      let group = groupsBySize.get(key);
+      if (!group) {
+        group = {
+          baseWidth: item.width,
+          baseHeight: item.height,
+          minWidth: item.minWidth,
+          scale: 1,
+          items: []
+        };
+        groupsBySize.set(key, group);
+        this.sizeGroups.push(group);
+      }
+      group.minWidth = Math.max(group.minWidth, item.minWidth);
+      group.items.push(item);
+      this.groupsByItem.set(item, group);
+    });
+  }
+
+  fitRepeatedGroupsToBin() {
+    this.sizeGroups.forEach(group => {
+      const contentWidth = group.baseWidth - this.gap;
+      if (contentWidth <= 0 || group.items.length < 2) return;
+
+      const currentCapacity = Math.floor(this.binWidth / group.baseWidth);
+      const maxCapacity = Math.min(
+        group.items.length,
+        Math.floor(this.binWidth / (contentWidth * this.shrinkThreshold + this.gap))
+      );
+      if (maxCapacity <= currentCapacity) return;
+
+      let targetScale = group.scale;
+      for (let count = currentCapacity + 1; count <= maxCapacity; count++) {
+        const targetFootprintWidth = Math.floor(this.binWidth / count);
+        const scale = (targetFootprintWidth - this.gap) / contentWidth;
+        const dimensions = this.getScaledGroupDimensions(group, scale);
+        if (
+          dimensions &&
+          dimensions.scale < group.scale &&
+          dimensions.width * count <= this.binWidth
+        ) {
+          targetScale = dimensions.scale;
+        }
+      }
+
+      if (targetScale < group.scale) {
+        this.applyGroupScale(group, targetScale);
+      }
+    });
+  }
+
+  findGroupShrinkPosition(item, currentPosition) {
+    const group = this.groupsByItem.get(item);
+    if (
+      !group ||
+      group.scale <= this.shrinkThreshold ||
+      (currentPosition && currentPosition.y === 0)
+    ) {
+      return null;
+    }
+
+    const candidateScales = new Set();
+    for (let start = 0; start < this.skyline.length; start++) {
+      for (let end = start; end < this.skyline.length; end++) {
+        const availableWidth =
+          this.skyline[end].right - this.skyline[start].x;
+        const scale =
+          (availableWidth - this.gap) / (group.baseWidth - this.gap);
+        if (scale >= this.shrinkThreshold && scale < group.scale) {
+          candidateScales.add(scale);
+        }
+      }
+    }
+
+    for (let step = 1; step <= 30; step++) {
+      const scale = Math.max(this.shrinkThreshold, group.scale - step * 0.005);
+      if (scale < group.scale) candidateScales.add(scale);
+    }
+
+    const sortedScales = [...candidateScales].sort((a, b) => b - a);
+    for (const scale of sortedScales) {
+      const dimensions = this.getScaledGroupDimensions(group, scale);
+      if (!dimensions || dimensions.scale >= group.scale) continue;
+      const position = this.findSkylinePosition(
+        dimensions.width,
+        dimensions.height
+      );
+      if (
+        position &&
+        (!currentPosition || position.y < currentPosition.y)
+      ) {
+        return { scale: dimensions.scale, position };
+      }
+    }
+    return null;
+  }
+
+  rebuildPlacedLayout() {
+    const previousPlacements = this.placed;
+    this.placed = [];
+    this.freeRects = [];
+    this.skyline = [new SkySegment(0, this.binWidth, 0)];
+
+    previousPlacements.forEach(({ item, stage }) => {
+      const position = this.findSkylinePosition(item.width, item.height);
+      if (!position) return;
+      const rect = new Rect(position.x, position.y, item.width, item.height);
+      this.addSkylineSegment(rect.x, rect.y, rect.width, rect.height);
+      this.pruneAndSplitFreeRects(rect);
+      this.placed.push({ item, rect, stage });
+    });
+  }
+
   placeOnSkyline(item, stage) {
-    const pos = this.findSkylinePosition(item.width, item.height);
+    let pos = this.findSkylinePosition(item.width, item.height);
+    const shrinkPosition = this.findGroupShrinkPosition(item, pos);
+    if (shrinkPosition) {
+      const group = this.groupsByItem.get(item);
+      this.applyGroupScale(group, shrinkPosition.scale);
+      this.rebuildPlacedLayout();
+      pos = this.findSkylinePosition(item.width, item.height);
+    }
     if (!pos) return false;
 
     const rect = new Rect(pos.x, pos.y, item.width, item.height);
@@ -260,27 +423,51 @@ class MaxRectsSkylinePacker {
 
       for (let idx = 0; idx < pool.length; idx++) {
         const item = pool[idx];
+        const group = this.groupsByItem.get(item);
 
         for (const fr of this.freeRects) {
-          if (item.width <= fr.width && item.height <= fr.height) {
-            const wasteArea = fr.area - item.width * item.height;
-            const leftoverW = fr.width - item.width;
-            const leftoverH = fr.height - item.height;
+          let scale = group.scale;
+          let width = item.width;
+          let height = item.height;
+
+          if (width > fr.width || height > fr.height) {
+            scale = Math.min(
+              group.scale,
+              (fr.width - this.gap) / (group.baseWidth - this.gap),
+              (fr.height - this.gap) / (group.baseHeight - this.gap)
+            );
+            const dimensions = this.getScaledGroupDimensions(group, scale);
+            if (!dimensions) continue;
+            width = dimensions.width;
+            height = dimensions.height;
+          }
+
+          if (width <= fr.width && height <= fr.height) {
+            const wasteArea = fr.area - width * height;
+            const leftoverW = fr.width - width;
+            const leftoverH = fr.height - height;
             const shortSide = Math.min(leftoverW, leftoverH);
 
-            const score = [wasteArea, shortSide, item.originalIndex];
-            if (
-              bestScore === null ||
-              score[0] < bestScore[0] ||
-              (score[0] === bestScore[0] && score[1] < bestScore[1]) ||
-              (score[0] === bestScore[0] &&
-                score[1] === bestScore[1] &&
-                score[2] < bestScore[2])
-            ) {
+            const score = [
+              group.items.length === 1 ? 0 : 1,
+              scale < group.scale ? 1 : 0,
+              wasteArea,
+              shortSide,
+              idx
+            ];
+            let isBetter = bestScore === null;
+            for (let scoreIndex = 0; !isBetter && scoreIndex < score.length; scoreIndex++) {
+              if (score[scoreIndex] === bestScore[scoreIndex]) continue;
+              isBetter = score[scoreIndex] < bestScore[scoreIndex];
+              break;
+            }
+            if (isBetter) {
               bestScore = score;
               bestChoice = {
                 poolIndex: idx,
-                targetRect: new Rect(fr.x, fr.y, item.width, item.height),
+                group,
+                scale,
+                freeRect: fr
               };
             }
           }
@@ -290,10 +477,19 @@ class MaxRectsSkylinePacker {
       if (!bestChoice) break;
 
       const [chosenItem] = pool.splice(bestChoice.poolIndex, 1);
-      this.pruneAndSplitFreeRects(bestChoice.targetRect);
+      if (bestChoice.scale < bestChoice.group.scale) {
+        this.applyGroupScale(bestChoice.group, bestChoice.scale);
+      }
+      const targetRect = new Rect(
+        bestChoice.freeRect.x,
+        bestChoice.freeRect.y,
+        chosenItem.width,
+        chosenItem.height
+      );
+      this.pruneAndSplitFreeRects(targetRect);
       this.placed.push({
         item: chosenItem,
-        rect: bestChoice.targetRect,
+        rect: targetRect,
         stage,
       });
     }
@@ -319,7 +515,6 @@ class MaxRectsSkylinePacker {
         groups.set(key, {
           width: item.width,
           height: item.height,
-          firstIndex: item.originalIndex,
           items: [],
         });
       }
@@ -331,9 +526,7 @@ class MaxRectsSkylinePacker {
       if (group.items.length < minCount) continue;
       if (
         !bestGroup ||
-        group.items.length > bestGroup.items.length ||
-        (group.items.length === bestGroup.items.length &&
-          group.firstIndex < bestGroup.firstIndex)
+        group.items.length > bestGroup.items.length
       ) {
         bestGroup = group;
       }
@@ -352,7 +545,13 @@ class MaxRectsSkylinePacker {
     }
   }
 
-  pack(items, { minGroupCount = 2 } = {}) {
+  pack(items, { minGroupCount = 2, shrinkThreshold = 0.85 } = {}) {
+    this.shrinkThreshold = Number.isFinite(shrinkThreshold)
+      ? Math.max(0, Math.min(1, shrinkThreshold))
+      : 0.85;
+    this.prepareSizeGroups(items);
+    this.fitRepeatedGroupsToBin();
+
     const remaining = [...items];
     let cycle = 0;
 
@@ -365,9 +564,16 @@ class MaxRectsSkylinePacker {
       const placedHeights = new Set();
 
       for (const item of topGroup.items) {
+        if (!remaining.includes(item)) continue;
         if (this.placeOnSkyline(item, `cycle_${cycle}_top_group`)) {
           this.removeFromRemaining(remaining, item);
           placedHeights.add(item.height);
+          if (this.freeRects.length > 0 && remaining.length > 0) {
+            this.fillGapsFromPool(
+              remaining,
+              `cycle_${cycle}_gap_fill_maxrects`
+            );
+          }
         }
       }
 
@@ -376,13 +582,24 @@ class MaxRectsSkylinePacker {
         placedHeights,
         `cycle_${cycle}_same_height`
       );
+      if (this.freeRects.length > 0 && remaining.length > 0) {
+        this.fillGapsFromPool(
+          remaining,
+          `cycle_${cycle}_gap_fill_maxrects`
+        );
+      }
     }
 
-    // 나머지 이미지는 원래 순서(originalIndex) 우선 배치 + MaxRects 빈 공간 채우기
-    remaining.sort((a, b) => a.originalIndex - b.originalIndex);
+    // 남은 이미지는 입력 순서 우선 배치 + MaxRects 빈 공간 채우기
     const unplacedPool = [];
 
-    for (const item of remaining) {
+    while (remaining.length > 0) {
+      if (this.freeRects.length > 0) {
+        this.fillGapsFromPool(remaining, "final_gap_fill_maxrects");
+      }
+      if (remaining.length === 0) break;
+
+      const item = remaining.shift();
       if (this.freeRects.length > 0 && unplacedPool.length > 0) {
         this.fillGapsFromPool(unplacedPool, "final_gap_fill_maxrects");
       }
@@ -419,7 +636,7 @@ const rawImages = [
 ];
 
 const items = rawImages.map(
-  ([id, w, h], idx) => new ImageItem(id, w, h, idx)
+  ([id, w, h]) => new ImageItem(id, w, h)
 );
 
 const packer = new MaxRectsSkylinePacker(14, 12);
@@ -427,7 +644,7 @@ const result = packer.pack(items, { minGroupCount: 2 });
 
 for (const p of result) {
   console.log(
-    `[${p.stage}] id=${p.item.id} pos=(${p.rect.x}, ${p.rect.y}) size=${p.rect.width}x${p.rect.height} origIdx=${p.item.originalIndex}`
+    `[${p.stage}] id=${p.item.id} pos=(${p.rect.x}, ${p.rect.y}) size=${p.rect.width}x${p.rect.height}`
   );
 }
 */
@@ -1112,19 +1329,13 @@ function buildAverageHeights(data, threshold = 20) {
 }
 
 function optimizeSingleLayout(container, columnCount = 3, maxHeight = 600, minWidth = 140) {
-
-    const allItems =
-        Array.from(container.querySelectorAll('.image-masonry-item'));
-    const imageData =
-        collectImageData(allItems);
-
+    const allItems = Array.from(container.querySelectorAll('.image-masonry-item'));
+    const imageData = collectImageData(allItems);
     const validItems = new Set(imageData.map(data => data.element));
 
     allItems.forEach(item => {
         item.style.display = validItems.has(item) ? '' : 'none';
     });
-
-    console.log(`imageData:`, imageData);
 
     if (!imageData.length) {
         console.log('No valid images found for masonry layout.', container);
@@ -1132,462 +1343,155 @@ function optimizeSingleLayout(container, columnCount = 3, maxHeight = 600, minWi
         return;
     }
 
-
     const heightSimilarityThreshold = 20;
     const ratioSimilarityThreshold = 0.08;
-
-    const heightProfile =
-        buildAverageHeights(imageData, heightSimilarityThreshold);
-
-    const heightMap =
-        new Map(heightProfile.map(d => [d.height, d.averageHeight]));
-
-    const sizeGroups = [];
-    imageData.forEach((data, index) => {
-        const ratio = data.width / data.height;
-        let group = sizeGroups.find(candidate =>
-            Math.abs(data.height - candidate.averageHeight) <= heightSimilarityThreshold &&
-            Math.abs(ratio - candidate.averageRatio) <= ratioSimilarityThreshold
-        );
-
-        if (!group) {
-            group = {
-                averageHeight: data.height,
-                averageRatio: ratio,
-                count: 0,
-                indices: []
-            };
-            sizeGroups.push(group);
-        }
-
-        group.count++;
-        group.averageHeight += (data.height - group.averageHeight) / group.count;
-        group.averageRatio += (ratio - group.averageRatio) / group.count;
-        group.indices.push(index);
-    });
-
-    const frequencyByIndex = new Array(imageData.length);
-    sizeGroups.forEach(group => {
-        group.indices.forEach(index => {
-            frequencyByIndex[index] = group.count;
-        });
-    });
-
-    const items = imageData
-        .map((data, index) => ({ data, index }))
-        .sort((a, b) => {
-            return frequencyByIndex[b.index] - frequencyByIndex[a.index] ||
-                a.index - b.index;
-        })
-        .map(({ data }) => data.element);
-
     const gap = 4;
+    const containerWidth = Math.floor(container.getBoundingClientRect().width);
+    if (containerWidth <= 0) return;
 
-    const containerWidth =
-        Math.floor(container.getBoundingClientRect().width);
-
-    const maxWidth =
-        Math.floor((containerWidth - gap) / columnCount);
-
-    const shrinkThreshold = 0.85;
+    const maxWidth = Math.max(
+        1,
+        Math.floor((containerWidth - gap) / Math.max(1, columnCount))
+    );
     const normalizedMinWidth =
         Number.isFinite(minWidth) ? Math.max(0, minWidth) : 200;
 
     const applyHeightLimit = (width, height, ratio) => {
-        if (height <= maxHeight) {
-            if (width > 0 && width < normalizedMinWidth) {
-                return {
-                    width: normalizedMinWidth,
-                    height: normalizedMinWidth / ratio
-                };
-            }
-            return { width, height };
+        let adjustedWidth = width;
+        let adjustedHeight = height;
+
+        if (adjustedHeight > maxHeight) {
+            adjustedHeight = maxHeight;
+            adjustedWidth = adjustedHeight * ratio;
+        }
+        if (adjustedWidth < normalizedMinWidth) {
+            adjustedWidth = normalizedMinWidth;
+            adjustedHeight = adjustedWidth / ratio;
+        }
+        if (adjustedWidth > maxWidth) {
+            adjustedWidth = maxWidth;
+            adjustedHeight = adjustedWidth / ratio;
         }
 
-        const limitedWidth =
-            Math.round(maxHeight * ratio);
-
-        if (limitedWidth < normalizedMinWidth) {
-            return {
-                width: normalizedMinWidth,
-                height: normalizedMinWidth / ratio
-            };
-        }
-
-        return {
-            width: limitedWidth,
-            height: maxHeight
-        };
+        return { width: adjustedWidth, height: adjustedHeight };
     };
 
-    const allCalculatedItems = [];
-
-    let scaleMap = [];
-
-    let i = 0;
-
-    while (i < items.length) {
-
-        let group = [];
-        let groupBaseWidthSum = 0;
-
-        // ---------------------------------------------------
-        // 그룹 생성
-        // ---------------------------------------------------
-
-        while (i < items.length) {
-
-            const item = items[i];
-            const img = item.querySelector('img');
-
-            const ratio =
-                Math.round(getAspectRatio(item, img) * 1000) / 1000;
-
-            const originalNaturalW =
-                img.naturalWidth;
-
-            const originalNaturalH =
-                img.naturalHeight;
-
-            const avH =
-                heightMap.get(originalNaturalH);
-
-            let tempH = avH;
-            let tempW = tempH * ratio;
-
-            // 최대 너비 제한
-            if (tempW > maxWidth) {
-                tempW = maxWidth;
-                tempH = tempW / ratio;
-            }
-
-            // 최대 높이 제한 (minWidth를 확보할 수 있는 경우에만 적용)
-            const limitedSize =
-                applyHeightLimit(tempW, tempH, ratio);
-
-            tempW = limitedSize.width;
-            tempH = limitedSize.height;
-
-            // even pixel
-            tempW =
-                Math.round(tempW / 2) * 2;
-
-            tempH =
-                Math.round(tempH / 2) * 2;
-
-            const nextWidth =
-                groupBaseWidthSum +
-                tempW +
-                (group.length > 0 ? gap : 0);
-
-            if (nextWidth > containerWidth) {
-
-                if (nextWidth * shrinkThreshold <= containerWidth) {
-
-                    group.push({
-                        element: item,
-                        ratio,
-                        baseW: tempW,
-                        baseH: tempH,
-                        origW: originalNaturalW,
-                        origH: originalNaturalH
-                    });
-
-                    i++;
-                }
-
-                break;
-            }
-
-            group.push({
-                element: item,
-                ratio,
-                baseW: tempW,
-                baseH: tempH,
-                origW: originalNaturalW,
-                origH: originalNaturalH
-            });
-
-            groupBaseWidthSum = nextWidth;
-
-            i++;
-        }
-
-        // ---------------------------------------------------
-        // Width Shrink
-        // ---------------------------------------------------
-
-        const totalGaps =
-            (group.length - 1) * gap;
-
-        const availableW =
-            containerWidth - totalGaps;
-
-        const currentWSum =
-            group.reduce((sum, item) => sum + item.baseW, 0);
-
-        let overflow =
-            currentWSum - availableW;
-
-        const minShrinkWidth = normalizedMinWidth;
-
-        if (overflow > 0) {
-
-            const shrinkables =
-                group.filter(v => v.baseW > minShrinkWidth);
-
-            const shrinkSum =
-                shrinkables.reduce((s, v) => s + v.baseW, 0);
-
-            shrinkables.forEach(item => {
-
-                const ratio =
-                    item.baseW / shrinkSum;
-
-                const shrink =
-                    overflow * ratio;
-
-                item.baseW =
-                    Math.max(
-                        minShrinkWidth,
-                        Math.round(item.baseW - shrink)
-                    );
-            });
-        }
-
-        // ---------------------------------------------------
-        // Cache + Size 계산
-        // ---------------------------------------------------
-
-        const groupResults = [];
-
-        group.forEach(item => {
-
-            let usedCache = null;
-
-            const cached =
-                scaleMap.find(s =>
-                    (
-                        Math.abs(s.keyH - item.origH) <= 15 ||
-                        Math.abs(s.keyW - item.origW) <= 15
-                    ) &&
-                    Math.abs(s.ratio - item.ratio) <= ratioSimilarityThreshold
-                );
-
-            let finalW;
-            let finalH;
-
-            // -----------------------------------------
-            // 캐시 사용
-            // -----------------------------------------
-
-            if (cached) {
-
-                finalW = cached.finalW;
-                finalH = cached.finalH;
-
-                usedCache = cached;
-
-            } else {
-
-                finalW =
-                    Math.round(item.baseW);
-
-                if (finalW > 0 && finalW < normalizedMinWidth) {
-                    finalW = normalizedMinWidth;
-                } else if (finalW > maxWidth) {
-                    finalW = Math.max(normalizedMinWidth, maxWidth);
-                }
-
-                finalH =
-                    Math.round(finalW / item.ratio);
-
-                // 최대 높이 제한 (minWidth를 확보할 수 있는 경우에만 적용)
-                const limitedSize =
-                    applyHeightLimit(finalW, finalH, item.ratio);
-
-                finalW = limitedSize.width;
-                finalH = limitedSize.height;
-
-                // even pixel
-                finalW =
-                    Math.round(finalW / 2) * 2;
-
-                finalH =
-                    Math.round(finalH / 2) * 2;
-
-                const newCache = {
-                    keyW: item.origW,
-                    keyH: item.origH,
-                    ratio: item.ratio,
-                    finalW,
-                    finalH
+    const createSizeGroups = data => {
+        const groups = [];
+        data.forEach(item => {
+            let group = groups.find(candidate =>
+                Math.abs(item.height - candidate.averageHeight) <= heightSimilarityThreshold &&
+                Math.abs(item.ratio - candidate.averageRatio) <= ratioSimilarityThreshold
+            );
+            if (!group) {
+                group = {
+                    averageHeight: item.height,
+                    averageRatio: item.ratio,
+                    count: 0,
+                    items: []
                 };
-
-                scaleMap.push(newCache);
-
-                usedCache = newCache;
+                groups.push(group);
             }
-
-            if (finalW > 0 && finalW < normalizedMinWidth) {
-                finalW = normalizedMinWidth;
-                finalH =
-                    Math.round(finalW / item.ratio);
-
-                const limitedSize =
-                    applyHeightLimit(finalW, finalH, item.ratio);
-
-                finalW = limitedSize.width;
-                finalH = limitedSize.height;
-                usedCache.finalW = finalW;
-                usedCache.finalH = finalH;
-            }
-
-            groupResults.push({
-                item,
-                usedCache
-            });
+            group.count++;
+            group.averageHeight += (item.height - group.averageHeight) / group.count;
+            group.averageRatio += (item.ratio - group.averageRatio) / group.count;
+            group.items.push(item);
         });
+        return groups;
+    };
 
-        // ---------------------------------------------------
-        // Height Cluster Normalize (최빈값 및 빈도수 기준 그룹화로 수정)
-        // ---------------------------------------------------
+    imageData.forEach((data, index) => {
+        const img = data.element.querySelector('img');
+        data.ratio = getAspectRatio(data.element, img);
+        data.index = index;
+    });
 
-        const normalizeThreshold = 5;
-        const heightGroups = [];
-
-        groupResults.forEach(res => {
-            const h = res.usedCache.finalH;
-            let found = false;
-
-            for (const group of heightGroups) {
-                // 그룹의 대표값(여기서는 첫 번째로 들어온 높이)을 기준으로 비교하거나
-                // 그룹 내 값들의 현재 평균값과 비교합니다.
-                const avg = group.reduce((s, v) => s + v.usedCache.finalH, 0) / group.length;
-
-                if (Math.abs(h - avg) <= normalizeThreshold) {
-                    group.push(res);
-                    found = true;
-                    break;
-                }
-            }
-
-            if (!found) {
-                heightGroups.push([res]);
-            }
-        });
-
-        // ---------------------------------------------------
-        // 그룹별 높이 통일 (가장 많이 등장하는 높이(최빈값)로 통일)
-        // ---------------------------------------------------
-
-        heightGroups.forEach(group => {
-            // 1. 그룹 내에서 각 높이가 몇 번 등장했는지 카운팅 (빈도수 맵 생성)
-            const frequencyMap = new Map();
-            group.forEach(res => {
-                const h = res.usedCache.finalH;
-                frequencyMap.set(h, (frequencyMap.get(h) || 0) + 1);
-            });
-
-            // 2. 가장 많이 등장한 높이(최빈값) 찾기
-            let targetHeight = group[0].usedCache.finalH; // 기본값 선언
-            let maxCount = 0;
-
-            frequencyMap.forEach((count, height) => {
-                if (count > maxCount) {
-                    maxCount = count;
-                    targetHeight = height;
-                }
-                // 만약 빈도수가 같다면(예: 100px 2개, 105px 2개) 원래 먼저 선점된 값을 유지하거나
-                // 필요에 따라 더 작은 값/큰 값을 선택하도록 예외 처리가 가능합니다.
-            });
-
-            // 3. 결정된 targetHeight(최빈값)로 그룹 내 모든 아이템 높이 통일
-            group.forEach(res => {
-                const limitedSize =
-                    applyHeightLimit(
-                        Math.round(targetHeight * res.item.ratio),
-                        targetHeight,
-                        res.item.ratio
-                    );
-
-                let finalW = limitedSize.width;
-                let finalH = limitedSize.height;
-
-                // even pixel 강제
-                finalW = Math.round(finalW / 2) * 2;
-                finalH = Math.round(finalH / 2) * 2;
-
-                // cache 동기화
-                res.usedCache.finalW = finalW;
-                res.usedCache.finalH = finalH;
-
-                allCalculatedItems.push({
-                    element: res.item.element,
-                    w: finalW,
-                    h: finalH,
-                    ratio: res.item.ratio
-                });
-            });
-        });
-    }
-
-    // ---------------------------------------------------
-    // 전체 계산 결과 높이 평탄화
-    // ---------------------------------------------------
-
-    const normalizeThreshold = 15;
-    const calculatedHeightProfile =
-        buildAverageHeights(
-            allCalculatedItems.map(item => ({ height: item.h })),
-            normalizeThreshold
-        );
-    const calculatedHeightMap =
-        new Map(
-            calculatedHeightProfile.map(data => [
-                data.height,
-                data.averageHeight
-            ])
-        );
-
-    allCalculatedItems.forEach(item => {
-        const targetHeight =
-            calculatedHeightMap.get(item.h);
-
-        const limitedSize =
-            applyHeightLimit(
-                Math.round(targetHeight * item.ratio),
-                targetHeight,
+    // Normalize original-size groups before regrouping their adjusted dimensions.
+    const originalSizeGroups = createSizeGroups(
+        imageData.map(data => ({ ...data, height: data.height, ratio: data.ratio }))
+    );
+    const adjustedItems = [];
+    originalSizeGroups.forEach(group => {
+        group.items.forEach(item => {
+            const size = applyHeightLimit(
+                group.averageHeight * item.ratio,
+                group.averageHeight,
                 item.ratio
             );
-
-        item.w = Math.round(limitedSize.width / 2) * 2;
-        item.h = Math.round(limitedSize.height / 2) * 2;
+            adjustedItems.push({
+                ...item,
+                w: Math.round(size.width / 2) * 2,
+                h: Math.round(size.height / 2) * 2
+            });
+        });
     });
 
-    // ---------------------------------------------------
-    // Skyline 배치
-    // ---------------------------------------------------
-
-    const layout =
-        new SkylineLayout(containerWidth, gap, 0.95, 30, normalizedMinWidth);
-
-    allCalculatedItems.forEach(data => {
-
-        layout.placeItem(data);
-
+    const adjustedSizeGroups = createSizeGroups(
+        adjustedItems.map(item => ({ ...item, height: item.h, ratio: item.ratio }))
+    );
+    const frequencyByIndex = new Array(imageData.length);
+    adjustedSizeGroups.forEach(group => {
+        group.items.forEach(item => {
+            frequencyByIndex[item.index] = group.count;
+        });
     });
 
-    // ---------------------------------------------------
-    // 전체 높이 갱신
-    // ---------------------------------------------------
+    const heightProfile = buildAverageHeights(
+        adjustedItems.map(item => ({ height: item.h })),
+        heightSimilarityThreshold
+    );
+    const averageHeightBySize = new Map(
+        heightProfile.map(item => [item.height, item.averageHeight])
+    );
+    adjustedItems.forEach(item => {
+        const targetHeight = averageHeightBySize.get(item.h);
+        const size = applyHeightLimit(
+            targetHeight * item.ratio,
+            targetHeight,
+            item.ratio
+        );
+        item.w = Math.round(size.width / 2) * 2;
+        item.h = Math.round(size.height / 2) * 2;
+    });
 
-    const totalHeight =
-        layout.getMaxHeight();
+    adjustedItems.sort((a, b) =>
+        frequencyByIndex[b.index] - frequencyByIndex[a.index] || a.index - b.index
+    );
 
-    container.style.height =
-        `${totalHeight}px`;
+    // Include the gap in each packed footprint so the rendered images stay separated.
+    const shrinkThreshold = 0.85;
+    const packer = new MaxRectsSkylinePacker(
+        containerWidth + gap,
+        null,
+        gap
+    );
+    const dataById = new Map(adjustedItems.map(item => [String(item.index), item]));
+    const packed = packer.pack(
+        adjustedItems.map(item =>
+            new ImageItem(
+                item.index,
+                item.w + gap,
+                item.h + gap,
+                Math.min(normalizedMinWidth, item.w)
+            )
+        ),
+        { shrinkThreshold }
+    );
 
+    let totalHeight = 0;
+    packed.forEach(({ item, rect }) => {
+        const data = dataById.get(item.id);
+        data.w = item.width - gap;
+        data.h = item.height - gap;
+        data.element.style.position = 'absolute';
+        data.element.style.width = `${data.w}px`;
+        data.element.style.height = `${data.h}px`;
+        data.element.style.left = `${rect.x}px`;
+        data.element.style.top = `${rect.y}px`;
+        totalHeight = Math.max(totalHeight, rect.y + data.h);
+    });
+
+    container.style.height = `${totalHeight}px`;
     updateMasonryImageStatus(container, columnCount, maxHeight, minWidth);
 }
 
