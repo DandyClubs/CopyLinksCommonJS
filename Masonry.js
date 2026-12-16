@@ -250,8 +250,9 @@ class MaxRectsSkylinePacker {
   getScaledGroupDimensions(group, scale) {
     const baseWidth = group.baseWidth - this.gap;
     const baseHeight = group.baseHeight - this.gap;
-    const width = Math.floor(baseWidth * scale) + this.gap;
     const height = Math.floor(baseHeight * scale) + this.gap;
+    const heightScale = (height - this.gap) / baseHeight;
+    const width = Math.floor(baseWidth * heightScale) + this.gap;
     if (width - this.gap < group.minWidth) return null;
     const actualScale = Math.min(
       (width - this.gap) / baseWidth,
@@ -266,18 +267,38 @@ class MaxRectsSkylinePacker {
     const dimensions = this.getScaledGroupDimensions(group, scale);
     if (!dimensions || dimensions.scale >= group.scale) return false;
 
-    group.scale = dimensions.scale;
-    group.items.forEach(item => {
-      item.width = dimensions.width;
-      item.height = dimensions.height;
-    });
-    this.placed.forEach(({ item, rect }) => {
-      if (this.groupsByItem.get(item) === group) {
-        rect.width = item.width;
-        rect.height = item.height;
-      }
-    });
-    return true;
+    const heightScale =
+      (dimensions.height - this.gap) / (group.baseHeight - this.gap);
+    let didScale = false;
+    this.sizeGroups
+      .filter(candidate => candidate.baseHeight === group.baseHeight)
+      .forEach(candidate => {
+        const candidateDimensions =
+          candidate === group
+            ? dimensions
+            : this.getScaledGroupDimensions(candidate, heightScale);
+        const currentHeight = candidate.items[0].height;
+        if (
+          !candidateDimensions ||
+          candidateDimensions.height >= currentHeight
+        ) {
+          return;
+        }
+
+        candidate.scale = candidateDimensions.scale;
+        candidate.items.forEach(item => {
+          item.width = candidateDimensions.width;
+          item.height = candidateDimensions.height;
+        });
+        this.placed.forEach(({ item, rect }) => {
+          if (this.groupsByItem.get(item) === candidate) {
+            rect.width = item.width;
+            rect.height = item.height;
+          }
+        });
+        didScale = true;
+      });
+    return didScale;
   }
 
   prepareSizeGroups(items) {
