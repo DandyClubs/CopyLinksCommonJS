@@ -1,11 +1,12 @@
 // MaxRects + Skyline 하이브리드 패커
 
 class ImageItem {
-  constructor(id, width, height, minWidth = 0) {
+  constructor(id, width, height, minWidth = 0, priority = 0) {
     this.id = String(id);
     this.width = width;
     this.height = height;
     this.minWidth = minWidth;
+    this.priority = Number.isFinite(priority) ? priority : 0;
   }
 }
 
@@ -515,10 +516,13 @@ class MaxRectsSkylinePacker {
         groups.set(key, {
           width: item.width,
           height: item.height,
+          priority: item.priority,
           items: [],
         });
       }
-      groups.get(key).items.push(item);
+      const group = groups.get(key);
+      group.priority = Math.max(group.priority, item.priority);
+      group.items.push(item);
     }
 
     let bestGroup = null;
@@ -526,7 +530,10 @@ class MaxRectsSkylinePacker {
       if (group.items.length < minCount) continue;
       if (
         !bestGroup ||
+        group.priority > bestGroup.priority ||
+        (group.priority === bestGroup.priority &&
         group.items.length > bestGroup.items.length
+        )
       ) {
         bestGroup = group;
       }
@@ -1097,7 +1104,8 @@ function optimizeSingleLayout(container, columnCount = 3, maxHeight = 600, minWi
                 item.index,
                 item.w + gap,
                 item.h + gap,
-                Math.min(normalizedMinWidth, item.w)
+                Math.min(normalizedMinWidth, item.w),
+                frequencyByIndex[item.index]
             )
         ),
         { shrinkThreshold }
