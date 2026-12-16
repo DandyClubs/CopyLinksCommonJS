@@ -1023,7 +1023,6 @@ function optimizeSingleLayout(container, columnCount = 3, maxHeight = 600, minWi
             adjustedWidth = maxWidth;
             adjustedHeight = adjustedWidth / ratio;
         }
-
         return { width: adjustedWidth, height: adjustedHeight };
     };
 
@@ -1069,6 +1068,7 @@ function optimizeSingleLayout(container, columnCount = 3, maxHeight = 600, minWi
                 group.averageHeight,
                 item.ratio
             );
+            console.log(item, size);
             adjustedItems.push({
                 ...item,
                 w: Math.round(size.width / 2) * 2,
@@ -1097,25 +1097,25 @@ function optimizeSingleLayout(container, columnCount = 3, maxHeight = 600, minWi
     );
 
     adjustedItems.forEach(item => {
-        const targetHeight = averageHeightBySize.get(item.h);        
+        const targetHeight = averageHeightBySize.get(item.h);              
         const size = applyHeightLimit(
             targetHeight * item.ratio,
             targetHeight,
             item.ratio
-        );
+        );        
         item.w = Math.round(size.width / 2) * 2;
-        item.h = Math.round(size.height / 2) * 2;
+        item.h = Math.round(size.height / 2) * 2;        
     });
 
     adjustedSizeGroups.forEach(group => {
         const groupItems = group.items.map(item => adjustedItems[item.index]);
         const minWidth = Math.min(...groupItems.map(item => item.w));
+        const minHeight = Math.min(...groupItems.map(item => item.h));
         groupItems.forEach(item => {
             item.w = minWidth;
+            item.h = minHeight;
         });
     });
-
-    console.log('adjustedSizeGroups:', adjustedSizeGroups, originalSizeGroups);
 
     adjustedItems.sort((a, b) =>
         frequencyByIndex[b.index] - frequencyByIndex[a.index] || a.index - b.index
