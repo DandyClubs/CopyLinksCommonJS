@@ -1108,6 +1108,14 @@ function optimizeSingleLayout(container, columnCount = 3, maxHeight = 600, minWi
         item.h = Math.round(size.height / 2) * 2;
     });
 
+    adjustedSizeGroups.forEach(group => {
+        const groupItems = group.items.map(item => adjustedItems[item.index]);
+        const minWidth = Math.min(...groupItems.map(item => item.w));
+        groupItems.forEach(item => {
+            item.w = minWidth;
+        });
+    });
+
     adjustedItems.sort((a, b) =>
         frequencyByIndex[b.index] - frequencyByIndex[a.index] || a.index - b.index
     );
