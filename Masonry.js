@@ -1097,8 +1097,7 @@ function optimizeSingleLayout(container, columnCount = 3, maxHeight = 600, minWi
     );
 
     adjustedItems.forEach(item => {
-        const targetHeight = averageHeightBySize.get(item.h);
-        console.log(item, item.h, targetHeight);
+        const targetHeight = averageHeightBySize.get(item.h);        
         const size = applyHeightLimit(
             targetHeight * item.ratio,
             targetHeight,
@@ -1115,6 +1114,8 @@ function optimizeSingleLayout(container, columnCount = 3, maxHeight = 600, minWi
             item.w = minWidth;
         });
     });
+
+    console.log('adjustedSizeGroups:', adjustedSizeGroups, originalSizeGroups);
 
     adjustedItems.sort((a, b) =>
         frequencyByIndex[b.index] - frequencyByIndex[a.index] || a.index - b.index
