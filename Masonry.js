@@ -1059,6 +1059,7 @@ function optimizeSingleLayout(container, columnCount = 3, maxHeight = 600, minWi
     const adjustedSizeGroups = createSizeGroups(
         adjustedItems.map(item => ({ ...item, height: item.h, ratio: item.ratio }))
     );
+
     const frequencyByIndex = new Array(imageData.length);
     adjustedSizeGroups.forEach(group => {
         group.items.forEach(item => {
@@ -1073,8 +1074,10 @@ function optimizeSingleLayout(container, columnCount = 3, maxHeight = 600, minWi
     const averageHeightBySize = new Map(
         heightProfile.map(item => [item.height, item.averageHeight])
     );
+
     adjustedItems.forEach(item => {
         const targetHeight = averageHeightBySize.get(item.h);
+        console.log(item, item.h, targetHeight);
         const size = applyHeightLimit(
             targetHeight * item.ratio,
             targetHeight,
