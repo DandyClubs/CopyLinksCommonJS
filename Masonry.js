@@ -1067,8 +1067,7 @@ function optimizeSingleLayout(container, columnCount = 3, maxHeight = 600, minWi
                 group.averageHeight * item.ratio,
                 group.averageHeight,
                 item.ratio
-            );
-            console.log(item, size);
+            );            
             adjustedItems.push({
                 ...item,
                 w: Math.round(size.width / 2) * 2,
