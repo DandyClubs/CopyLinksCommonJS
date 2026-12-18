@@ -262,12 +262,15 @@ function createGroupsFromArea(area, siteRule = {}) {
             const textContent = el.textContent || '';
             const htmlContent = el.outerHTML || el.innerHTML || textContent;
 
-            const isBreakPoint = lastSeparatorIndex >= 0 && index > lastSeparatorIndex && breakPoint.some((pattern) =>
+            const isBreakPoint = breakPoint.some((pattern) =>
                 checkMatch(pattern, textContent, htmlContent)
             );
 
             if (isBreakPoint) {
-                break;
+                if (lastSeparatorIndex >= 0 && index > lastSeparatorIndex) {
+                    break;
+                }
+                continue;
             }
 
             if (isSeparator(el) && currentGroup.childNodes.length > 0) {
