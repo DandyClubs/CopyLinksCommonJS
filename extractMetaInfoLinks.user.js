@@ -262,7 +262,7 @@ function createGroupsFromArea(area, siteRule = {}) {
             const textContent = el.textContent || '';
             const htmlContent = el.outerHTML || el.innerHTML || textContent;
 
-            const isBreakPoint = index > lastSeparatorIndex && breakPoint.some((pattern) =>
+            const isBreakPoint = lastSeparatorIndex >= 0 && index > lastSeparatorIndex && breakPoint.some((pattern) =>
                 checkMatch(pattern, textContent, htmlContent)
             );
 
