@@ -216,36 +216,41 @@ function createGroupsFromArea(area, siteRule = {}) {
 
         const separatorPoint = siteRule.separatorSelector || [];
         const breakPoint = siteRule.breakPoint || [];
+
+        const separatorSelector = separatorPoint
+            .filter(Boolean)
+            .map((className) => `.${CSS.escape(className)}`)
+            .join(', ');
+
         const isSeparator = (el) => {
-            if (!el || !el.classList) return false;
-
-            const hasOwnClass = separatorPoint.some((className) =>
-                el.classList.contains(className)
+            if (!el || el.nodeType !== Node.ELEMENT_NODE || !el.classList) {
+                return false;
+            }
+            if (separatorPoint.some((className) => el.classList.contains(className))) {
+                return true;
+            }
+            return Boolean(
+                separatorSelector &&
+                typeof el.querySelector === 'function' &&
+                el.querySelector(separatorSelector)
             );
-            if (hasOwnClass) return true;
-
-            if (typeof el.querySelector !== 'function') return false;
-
-            const selector = separatorPoint
-                .map((className) => `.${CSS.escape(className)}`)
-                .join(', ');
-
-            return Boolean(selector && el.querySelector(selector));
         };
-        
-        const lastSeparatorIndex = childrenNodes.reduce(
-            (lastIndex, el, index) => isSeparator(el) ? index : lastIndex,
-            -1
-        );
-        const firstSeparatorIndex = childrenNodes.findIndex(isSeparator);
 
-        // 검사 대상 텍스트/HTML을 받아 breakPoint 매칭 여부를 확인하는 헬퍼 함수
+        const separatorIndices = [];
+        childrenNodes.forEach((el, idx) => {
+            if (isSeparator(el)) separatorIndices.push(idx);
+        });
+
+        const firstSeparatorIndex = separatorIndices[0] ?? -1;
+        const lastSeparatorIndex = separatorIndices[separatorIndices.length - 1] ?? -1;
+
         const checkMatch = (pattern, text, html) => {
             if (pattern instanceof RegExp) {
-                // 정규식인 경우: 텍스트 또는 HTML 소스코드 중 하나라도 매칭되면 true
-                return pattern.test(text) || pattern.test(html);
+                const safeRegex = pattern.global
+                    ? new RegExp(pattern.source, pattern.flags.replace('g', ''))
+                    : pattern;
+                return safeRegex.test(text) || safeRegex.test(html);
             }
-            // 단순 문자열인 경우: 텍스트 또는 HTML 소스코드에 포함되어 있으면 true
             return text.includes(pattern) || html.includes(pattern);
         };
 
@@ -254,17 +259,15 @@ function createGroupsFromArea(area, siteRule = {}) {
                 continue;
             }
 
-            const textContent = el?.textContent || '';
-            const htmlContent = el?.outerHTML || el?.innerHTML || textContent;
+            const textContent = el.textContent || '';
+            const htmlContent = el.outerHTML || el.innerHTML || textContent;
 
-            // 중단점(breakPoint) 검사 - 텍스트 및 소스코드 둘 다 적용
-            const isBreakPoint = breakPoint.some(pattern => checkMatch(pattern, textContent, htmlContent));
+            const isBreakPoint = index > lastSeparatorIndex && breakPoint.some((pattern) =>
+                checkMatch(pattern, textContent, htmlContent)
+            );
 
             if (isBreakPoint) {
-                if (index > lastSeparatorIndex) {
-                    break;
-                }
-                continue;
+                break;
             }
 
             if (isSeparator(el) && currentGroup.childNodes.length > 0) {
@@ -282,6 +285,7 @@ function createGroupsFromArea(area, siteRule = {}) {
         resolve(groups);
     });
 }
+
 // ✅ 메인 파이프라인
 function analyzePage(rule) {
     return createGroupsFromArea(rule.area, rule)
