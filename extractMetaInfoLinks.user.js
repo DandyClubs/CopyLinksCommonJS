@@ -139,8 +139,8 @@ function extractMetaInfo(div, siteRule = {}) {
     return new Promise((resolve) => {
 
         const text = ensureNewlines(div);
-        const titleMatch = text.match(siteRule.getTitleRegex);
-        const getTitle = titleMatch ? titleMatch[siteRule.getTitleMatchPoint]?.trim() : text.split('\n').map(s => s.trim()).filter(Boolean)[0]; // siteRule.firstLine 
+        const titleMatch = TITLE_EXPR.test(text);
+        const getTitle = titleMatch ? siteRule.getPureTitle(text)?.trim() : text.split('\n').map(s => s.trim()).filter(Boolean)[0]; // siteRule.firstLine 
         const dateMatch = text.match(/(20\d{2}[.\-/]\d{1,2}[.\-/]\d{1,2})/);
         const passwordMatch = text.match(siteRule.passwordRegex);
         const password = passwordMatch ? passwordMatch.pop().trim() : null;
