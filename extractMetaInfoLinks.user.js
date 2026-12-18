@@ -216,11 +216,23 @@ function createGroupsFromArea(area, siteRule = {}) {
 
         const separatorPoint = siteRule.separatorSelector || [];
         const breakPoint = siteRule.breakPoint || [];
-        const isSeparator = (el) => Boolean(
-            el &&
-            el.classList &&
-            separatorPoint.some((className) => el.classList.contains(className))
-        );
+        const isSeparator = (el) => {
+            if (!el || !el.classList) return false;
+
+            const hasOwnClass = separatorPoint.some((className) =>
+                el.classList.contains(className)
+            );
+            if (hasOwnClass) return true;
+
+            if (typeof el.querySelector !== 'function') return false;
+
+            const selector = separatorPoint
+                .map((className) => `.${CSS.escape(className)}`)
+                .join(', ');
+
+            return Boolean(selector && el.querySelector(selector));
+        };
+        
         const lastSeparatorIndex = childrenNodes.reduce(
             (lastIndex, el, index) => isSeparator(el) ? index : lastIndex,
             -1
