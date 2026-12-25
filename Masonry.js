@@ -664,6 +664,8 @@ async function smartImageLoader(wrapper, loaderEl) {
         let timeoutId;
         let srcObserver;
 
+        img.removeAttribute('loading');
+
         const handleComplete = (force = false) => {
             if (completed) return;
             if (!force) return;
